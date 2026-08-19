@@ -15,6 +15,8 @@
 use app\models\AbonModel;
 use app\models\UserModel;
 use billing\core\base\Lang;
+use billing\core\App;
+use billing\core\base\Model;
 use config\tables\Firm;
 use config\tables\PA;
 use config\Icons;
@@ -24,7 +26,6 @@ use config\Sym;
 use config\tables\User;
 use config\tables\Abon;
 use config\tables\AbonRest;
-use billing\core\App;
 use config\Email;
 
 require_once DIR_LIBS . '/compare_functions.php';
@@ -976,10 +977,10 @@ function clear_float(string $str): string {
 }
 
 
-function var_dump_ret($mixed = null) {
+function var_dump_ret($mixed = null): string {
     ob_start();
-//  var_dump($mixed);
-    print_r($mixed);
+    var_dump($mixed);
+//    print_r($mixed);
     $content = ob_get_contents();
     ob_end_clean();
     return $content;
@@ -2969,3 +2970,76 @@ function remove_null_fields(array $data): array
 }
 
 
+
+const GET_REQUEST_POST     = 'p';
+const GET_REQUEST_GET      = 'g';
+const GET_REQUEST_POST_GET = 'pg';
+const GET_REQUEST_GET_POST = 'gp';
+
+
+
+/**
+ * Получает значение переменной из $_POST и/или $_GET.
+ *
+ * @param string $name      Имя искомой переменной.
+ * @param mixed  $default   Значение по умолчанию, если переменная не найдена.
+ * @param string $source    Флаг поиска:
+ *                          - GET_REQUEST_POST        – только $_POST
+ *                          - GET_REQUEST_GET         – только $_GET
+ *                          - GET_REQUEST_POST_GET    – сначала $_POST, затем $_GET (по умолчанию)
+ *                          - GET_REQUEST_GET_POST    – сначала $_GET, затем $_POST
+ * @param bool $sources_strictly    Строго указывать источники
+ * @return mixed                    Значение переменной или $default, если не найдена.
+ * @throws \Exception               Если указан не верный источник и включён режим $sources_strictly
+ */
+function get_request_param(string $name, mixed $default = null, string $source = GET_REQUEST_POST_GET, bool $sources_strictly = true): mixed
+{
+    // Определяем порядок проверки массивов в зависимости от флага
+    $sources = [];
+    switch ($source) {
+        case GET_REQUEST_POST:
+            $sources = [$_POST];
+            break;
+        case GET_REQUEST_GET:
+            $sources = [$_GET];
+            break;
+        case GET_REQUEST_POST_GET:
+            $sources = [$_POST, $_GET];
+            break;
+        case GET_REQUEST_GET_POST:
+            $sources = [$_GET, $_POST];
+            break;
+        default:
+            // Если передан неизвестный флаг
+            if ($sources_strictly) {
+                throw new \Exception('Не верно указан источник поиска. Должен быть GET_REQUEST_POST|GET_REQUEST_GET|GET_REQUEST_POST_GET|GET_REQUEST_GET_POST');
+            } else {
+                // используем поведение по умолчанию (post_get)
+                $sources = [$_POST, $_GET];
+            }
+    }
+
+    // Последовательно проверяем массивы на наличие ключа
+    foreach ($sources as $src) {
+        if (array_key_exists($name, $src)) {
+            return $src[$name];
+        }
+    }
+
+    // Если ключ не найден ни в одном из источников, возвращаем значение по умолчанию
+    return $default;
+}
+
+
+/**
+ * Проверка наличия ключа в таблице базы.
+ * Не желательно использовать часто.
+ * @param string $table_name
+ * @param int|string|null $id_value
+ * @param string $field_id
+ * @return bool
+ */
+function validate_id_model(string $table_name, int|string|null $id_value, string $field_id = Model::F_ID): bool {
+    $model = new Model();
+    return $model->validate_id($table_name, $id_value, $field_id);
+}

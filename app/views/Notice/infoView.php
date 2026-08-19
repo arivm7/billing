@@ -105,7 +105,7 @@ $sms_print_num = 0;
     <h3 class="fs-4 bukvitca"><?= (++$tp_print_num); ?>&nbsp;.&nbsp;Особистий кабінет</h3>
     <?php
     $sms_print_num++;
-    $notice_title = 'СМС :: Вход в личный кабинет';
+    $notice_title = 'SMS :: ' . __('Login to your personal account | Вход в личный кабинет | Вхід у особистий кабінет');
     $notice_text = "Dog. ". $abon[Abon::F_ID]."\n"
             ."https://my.ri.net.ua\n"
             ."Login: ". $user[User::F_LOGIN]."\n"
@@ -121,7 +121,7 @@ $sms_print_num = 0;
             case PppType::TYPE_BANK:
                 // Банковские реквизиты
                 $sms_print_num++;
-                $notice_title = 'СМС :: Регулярный платёж';
+                $notice_title = 'SMS :: ' . __('Regular payment | Регулярный платёж | Регулярний платіж');
                 $notice_text = untemplate(str_replace('\n', CR,   $ppp[Ppp::F_SMS_PAY_INFO]), [
                     "{NUMBER_INFO}" => $ppp[Ppp::F_NUMBER_INFO],
                     "{NUMBER}" => $ppp[Ppp::F_NUMBER],
@@ -134,7 +134,7 @@ $sms_print_num = 0;
             case PppType::TYPE_CARD:
                 // Месячная Абонплата
                 $sms_print_num++;
-                $notice_title = 'СМС :: Регулярный платёж';
+                $notice_title = 'SMS :: ' . __('Regular payment | Регулярный платёж | Регулярний платіж');
                 $notice_text = untemplate(str_replace('\n', CR,   $ppp[Ppp::F_SMS_PAY_INFO]), [
                     "{NUMBER_INFO}" => $ppp[Ppp::F_NUMBER_INFO],
                     "{NUMBER}" => $ppp[Ppp::F_NUMBER],
@@ -145,7 +145,7 @@ $sms_print_num = 0;
 
                 // Расчёт до конца месяца
                 $sms_print_num++;
-                $notice_title = 'СМС :: До конца месяца';
+                $notice_title = 'SMS :: ' . __('Until the end of the month | До конца месяца | До кінця місяця');
                 $notice_text = untemplate(str_replace('\n', CR,   $ppp[Ppp::F_SMS_PAY_INFO]), [
                     "{NUMBER_INFO}" => $ppp[Ppp::F_NUMBER_INFO],
                     "{NUMBER}" => $ppp[Ppp::F_NUMBER],
@@ -156,7 +156,7 @@ $sms_print_num = 0;
 
                 // Долг + Абонплата
                 $sms_print_num++;
-                $notice_title = 'СМС :: Долг + Абонплата';
+                $notice_title = 'SMS :: ' . __('Debt + Monthly fee | Долг + Абонплата | Борг + Абонплата');
                 $notice_text = untemplate(str_replace('\n', CR,   $ppp[Ppp::F_SMS_PAY_INFO]), [
                     "{NUMBER_INFO}" => $ppp[Ppp::F_NUMBER_INFO],
                     "{NUMBER}" => $ppp[Ppp::F_NUMBER],
@@ -168,7 +168,7 @@ $sms_print_num = 0;
 
             default:
                 ?>
-                <p class="text text-secondary">Нет инструкции по оплате на вашей техплощадке. Свяжитесь с мастером участка.</p>
+                <p class="text text-secondary"><?= __('There are no instructions for payment on your technical site. Contact the site foreman | Нет инструкции по оплате на вашей техплощадке. Свяжитесь с мастером участка | Немає інструкції щодо оплати на вашому техмайданчику. Передзвоніть вашому майстру ділянки') ?>.</p>
                 <?php
                 break;
         }
@@ -179,7 +179,7 @@ $sms_print_num = 0;
     <h3 class="fs-4 bukvitca"><?= (++$tp_print_num); ?>&nbsp;.&nbsp;Информационные СМС об остатке на ЛС и оплате</h3>
     <?php
     $sms_print_num++;
-    $notice_title = 'СМС :: Стандартная информация';
+    $notice_title = 'SMS :: ' . __('Standard information | Стандартная информация | Стандартна інформація');
     $notice_text = "RILAN:Дог.{$abon[Abon::F_ID]} Залиш.".round($rest[Abonrest::F_REST], 0)."гр, абонпл.{$rest[Abonrest::F_SUM_PP30A]}гр/м. До сплати {$rest[Abonrest::F_AMOUNT]}гр";
     require DIR_INC . '/notice_block.php';
 
@@ -196,7 +196,7 @@ $sms_print_num = 0;
     <?php
     foreach ($pa_list as $id => $pa) {
         $sms_print_num++;
-        $notice_title = 'СМС :: Настройки IP';
+        $notice_title = 'SMS :: ' . __('IP Settings | Настройки IP | Налаштування IP');
         $first_line_attr = "class='fw-bolder'";
         $notice_text  = "{$pa[PA::F_NET_NAME]}" . CR
                         . "IP: " . $pa[PA::F_NET_IP] . CR
@@ -209,10 +209,10 @@ $sms_print_num = 0;
     ?>
     
     <!-- Ручной ввод СМС -->
-    <h3 class="fs-4 bukvitca"><?= (++$tp_print_num); ?>&nbsp;.&nbsp;Ручной набор СМС</h3>
+    <h3 class="fs-4 bukvitca"><?= (++$tp_print_num); ?>&nbsp;.&nbsp;<?= __('Manual SMS entry | Ручной ввод SMS | Ручне введення SMS') ?></h3>
     <?php
     $sms_print_num++;
-    $notice_title = 'Ввод текста СМС';
+    $notice_title = __('Entering SMS text | Ввод текста SMS | Введення тексту SMS');
     $notice_text  = "З ".date("d.m.Y", next_month_first_day())."р. "
             . "абонплата за інтернет на ваших підключеннях "
             . "складатиме 300грн/30діб. "
@@ -229,12 +229,21 @@ $sms_print_num = 0;
         </div>
     </fieldset>
     <?php $sms_info = get_sms_info_rec($notice_text); ?>
-    <div class='text-secondary'>
-        Количество символов: <?= $sms_info['len']; ?>. Всего СМС: <?= $sms_info['count_sms']; ?> (<?= $sms_info['full_sms']; ?> полных и <?= $sms_info['char_in_last_sms']; ?><span class="fs-7">/<?= $sms_info['chars1sms']; ?></span> символов в последнем)
+    <div class='text-secondary fs-7'>
+        <?php 
+            $format = __(
+                'Number of characters: %d. Total SMS: %d (of which %d are complete, and %d from %d characters in the last)'
+                . ' | '
+                . 'Количество символов: %d. Всего СМС: %d (Из них %d полных, и %d из %d символов в последнем)'
+                . ' | '
+                . 'Кількість символів: %d. Всього SMS: %d (З них %d повних, і %d із %d символів в останньому)'
+                );
+            printf($format, $sms_info['len'], $sms_info['count_sms'], $sms_info['full_sms'], $sms_info['char_in_last_sms'], $sms_info['chars1sms']);
+        ?>
     </div>
 
     <br>
-    <input class="btn btn-outline-primary btn-sm" form=f1 name='register_sms' type='submit' value='Зарегистрировать выбранные уведомления'>
+    <input class="btn btn-outline-primary btn-sm" form=f1 name='register_sms' type='submit' value='<?= __('Register selected notifications | Зарегистрировать выбранные уведомления | Зареєструвати вибрані повідомлення') ?>'>
 
 
 </div>

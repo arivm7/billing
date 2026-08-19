@@ -3,9 +3,9 @@
 -- https://www.phpmyadmin.net/
 --
 -- Хост: localhost:3306
--- Время создания: Май 10 2026 г., 19:47
--- Версия сервера: 8.0.44
--- Версия PHP: 8.2.30
+-- Время создания: Авг 19 2026 г., 13:33
+-- Версия сервера: 8.0.46
+-- Версия PHP: 8.2.32
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
@@ -155,8 +155,13 @@ INSERT INTO `adm_menu` (`id`, `parent_id`, `module_id`, `anon_visible`, `visible
 (37, 33, 40, 0, 1, 60, 'Дубликаты', 'Дубликаты', 'Дубликаты', '', '', '', '/payments/doubles', 0, NULL, NULL, 1, 1776004110),
 (38, 33, 40, 0, 1, 50, 'Ошибочные', 'Ошибочные', 'Ошибочные', '', '', '', '/payments/wrongs', 0, NULL, NULL, NULL, NULL),
 (39, 7, 39, 0, 1, 5, 'Логи', 'Логи', 'Логи', '', '', '', '/log', 0, NULL, NULL, NULL, NULL),
-(40, 22, 47, 0, 1, 90, 'Логи', 'Логи', 'Логи', '', '', '', '/log', 0, NULL, NULL, NULL, NULL),
-(41, 7, 27, 0, 1, 6, 'Security', 'Security', 'Security', '', '', '', '/admin/security', 0, NULL, NULL, 1, 1776364654);
+(40, 31, 47, 0, 1, 90, 'Логи', 'Логи', 'Логи', '', '', '', '/log', 0, NULL, NULL, 1, 1787013631),
+(41, 7, 27, 0, 1, 6, 'Security', 'Security', 'Security', '', '', '', '/admin/security', 0, NULL, NULL, 1, 1776364654),
+(42, 19, 29, 0, 1, 30, 'FW Input', 'FW Input', 'FW Input', '', '', '', '/tp/fw-input', 0, NULL, NULL, 1, 1781458966),
+(43, 7, 39, 0, 1, 7, 'Test', 'Test', 'Test', '', '', '', '/test', 0, NULL, NULL, NULL, NULL),
+(44, 19, 0, 0, 1, 20, 'Sync ACL', 'Sync ACL', 'Sync ACL', 'Синхронизировать ACL таблицы из базы на устройство', 'Синхронізувати ACL таблиці з бази на пристрій', 'Synchronize ACL tables from the database to the device', '/tp/aclsyncall', 0, NULL, NULL, 1, 1782987806),
+(45, 2, 0, 0, 1, 300, 'Новое подключение', 'Нове підключення', 'New join service', 'Добавить пользоватля, абонента или услугу', 'Додати користувача, абонента чи послугу', 'Add a user, subscriber or service', '/abon/new', 0, NULL, NULL, 1, 1786973028),
+(46, 7, 0, 0, 0, 7, 'ACL', 'ACL', 'ACL', '', '', '', '/acl', 0, NULL, NULL, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -227,7 +232,8 @@ INSERT INTO `adm_module_list` (`id`, `uk_title`, `ru_title`, `en_title`, `uk_des
 (45, 'Рахунки - Акти', 'Счета - Акты', 'Accounts - Acts', 'Рахунки-фактури, Акти виконаних робіт', 'Счета-фактуры, Акты выполненных работ', 'Invoices, Act of Completion', '', '', 1, 1764972653, 1, 1764973059),
 (46, 'Рахунки - Акти (My)', 'Счета - Акты (My)', 'Accounts - Acts (My)', 'Рахунки-фактури, Акти виконаних робіт. Абонентська видима частина.', 'Счета-фактуры, Акты выполненных работ. Абонентская видимая часть.', 'Invoices, Act of Completion. Subscriber\'s visible part.', '', '', 1, 1764973010, 1, 1764973054),
 (47, 'Логи', 'Логи', 'Логи', '', '', '', '', '', 1, 1776169249, 1, 1776169249),
-(48, 'SECURITY', 'SECURITY', 'SECURITY', '', '', '', '', '', 1, 1776355621, 1, 1776355621);
+(48, 'SECURITY', 'SECURITY', 'SECURITY', '', '', '', '', '', 1, 1776355621, 1, 1776355621),
+(49, 'Мережевий пристрій', 'Сетевое устройство', 'Network device', 'Управління мережними пристроями (комутатори, маршрутизатори та точки доступу)', 'Управление сетевыми устройствами (коммутаторы, маршрутизаторы и точки доступа)', 'Managing network devices (switches, routers, and access points)', '', '', 1, 1781199972, 1, 1781199972);
 
 -- --------------------------------------------------------
 
@@ -342,6 +348,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (1, 46, 0),
 (1, 47, 15),
 (1, 48, 15),
+(1, 49, 15),
 (2, 3, 15),
 (2, 6, 15),
 (2, 22, 15),
@@ -371,6 +378,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (2, 46, 0),
 (2, 47, 1),
 (2, 48, 15),
+(2, 49, 3),
 (3, 3, 0),
 (3, 6, 0),
 (3, 22, 0),
@@ -400,6 +408,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (3, 46, 1),
 (3, 47, 0),
 (3, 48, 0),
+(3, 49, 0),
 (4, 3, 0),
 (4, 6, 0),
 (4, 22, 0),
@@ -429,6 +438,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (4, 46, 0),
 (4, 47, 0),
 (4, 48, 0),
+(4, 49, 0),
 (5, 3, 0),
 (5, 6, 1),
 (5, 22, 0),
@@ -458,6 +468,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (5, 46, 0),
 (5, 47, 0),
 (5, 48, 0),
+(5, 49, 1),
 (6, 3, 0),
 (6, 6, 1),
 (6, 22, 0),
@@ -486,7 +497,8 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (6, 45, 0),
 (6, 46, 0),
 (6, 47, 3),
-(6, 48, 1),
+(6, 48, 15),
+(6, 49, 15),
 (7, 3, 0),
 (7, 6, 1),
 (7, 22, 0),
@@ -515,7 +527,8 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (7, 45, 0),
 (7, 46, 0),
 (7, 47, 3),
-(7, 48, 1),
+(7, 48, 15),
+(7, 49, 7),
 (8, 3, 7),
 (8, 6, 3),
 (8, 22, 1),
@@ -545,6 +558,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (8, 46, 0),
 (8, 47, 0),
 (8, 48, 0),
+(8, 49, 1),
 (9, 3, 7),
 (9, 6, 3),
 (9, 22, 1),
@@ -574,6 +588,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (9, 46, 0),
 (9, 47, 0),
 (9, 48, 0),
+(9, 49, 1),
 (10, 3, 5),
 (10, 6, 0),
 (10, 22, 1),
@@ -603,6 +618,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (10, 46, 0),
 (10, 47, 0),
 (10, 48, 0),
+(10, 49, 0),
 (11, 3, 5),
 (11, 6, 0),
 (11, 22, 1),
@@ -632,6 +648,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (11, 46, 0),
 (11, 47, 0),
 (11, 48, 0),
+(11, 49, 0),
 (12, 3, 0),
 (12, 6, 0),
 (12, 22, 1),
@@ -661,6 +678,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (12, 46, 0),
 (12, 47, 0),
 (12, 48, 0),
+(12, 49, 0),
 (13, 3, 0),
 (13, 6, 0),
 (13, 22, 1),
@@ -690,6 +708,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (13, 46, 0),
 (13, 47, 0),
 (13, 48, 0),
+(13, 49, 0),
 (14, 3, 5),
 (14, 6, 3),
 (14, 22, 1),
@@ -719,6 +738,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (14, 46, 0),
 (14, 47, 0),
 (14, 48, 0),
+(14, 49, 0),
 (15, 3, 5),
 (15, 6, 3),
 (15, 22, 1),
@@ -748,6 +768,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (15, 46, 0),
 (15, 47, 0),
 (15, 48, 0),
+(15, 49, 0),
 (16, 3, 5),
 (16, 6, 3),
 (16, 22, 1),
@@ -777,6 +798,7 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (16, 46, 0),
 (16, 47, 0),
 (16, 48, 0),
+(16, 49, 0),
 (17, 3, 5),
 (17, 6, 3),
 (17, 22, 1),
@@ -805,7 +827,8 @@ INSERT INTO `adm_role_module_permissions` (`role_id`, `module_id`, `permissions`
 (17, 45, 1),
 (17, 46, 0),
 (17, 47, 0),
-(17, 48, 0);
+(17, 48, 0),
+(17, 49, 0);
 
 -- --------------------------------------------------------
 
@@ -1232,11 +1255,9 @@ TRUNCATE TABLE `dev_acl_tables`;
 --
 
 INSERT INTO `dev_acl_tables` (`id`, `name`, `description`, `creation_uid`, `creation_date`, `modified_uid`, `modified_date`) VALUES
-(1, 'ABON', 'Адреса и сети устройств абонентов, а также служебных устройств', 1, 1778430625, NULL, NULL),
 (2, 'DNS', 'Адреса разрешённых DNS-серверов', 1, 1778430625, NULL, NULL),
 (3, 'HACKERS', 'Адреса и сети, с которых была обнаружена сетевая атака; используются для блокировки доступа к устройствам, не\r\n  влияют на абонентский трафик', 1, 1778430625, NULL, NULL),
-(4, 'SERVICES', 'Адреса и сети доверенных сервисных устройств; доступ абонентов к ним должен сохраняться даже при отключённом\r\n  интернете', 1, 1778430625, NULL, NULL),
-(5, 'TRUSTED', 'Адреса устройств, для которых не выполняется проверка на сетевые атаки', 1, 1778430625, NULL, NULL);
+(4, 'SERVICES', 'Адреса и сети доверенных сервисных устройств; доступ абонентов к ним должен сохраняться даже при отключённом\r\n  интернете', 1, 1778430625, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -1843,7 +1864,7 @@ TRUNCATE TABLE `security_attack_types`;
 --
 
 INSERT INTO `security_attack_types` (`id`, `title`, `threshold_count`, `analytical_interval`, `blocking_time`, `description`) VALUES
-(1, 'Сканування URL', 3, 3600, 2592000, 'Все не верные url запросы, которые регистрируются как ошибки в роутере: 404, отсутствие контроллера, отсутствие action');
+(1, 'Сканування URL', 3, 10800, 7776000, 'Все не верные url запросы, которые регистрируются как ошибки в роутере: 404, отсутствие контроллера, отсутствие action');
 
 -- --------------------------------------------------------
 
@@ -2697,13 +2718,13 @@ ALTER TABLE `abons`
 -- AUTO_INCREMENT для таблицы `adm_menu`
 --
 ALTER TABLE `adm_menu`
-  MODIFY `id` int NOT NULL AUTO_INCREMENT COMMENT 'ID элемента меню', AUTO_INCREMENT=42;
+  MODIFY `id` int NOT NULL AUTO_INCREMENT COMMENT 'ID элемента меню', AUTO_INCREMENT=47;
 
 --
 -- AUTO_INCREMENT для таблицы `adm_module_list`
 --
 ALTER TABLE `adm_module_list`
-  MODIFY `id` int UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'ID административного модуля', AUTO_INCREMENT=49;
+  MODIFY `id` int UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'ID административного модуля', AUTO_INCREMENT=50;
 
 --
 -- AUTO_INCREMENT для таблицы `adm_role_list`

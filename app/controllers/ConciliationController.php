@@ -158,36 +158,37 @@ class ConciliationController extends AbonController {
 
         $model = new AbonModel();
 
+        if (!App::$auth->isAuth) {
+            MsgQueue::msg(MsgType::ERROR, __('This action requires authorization | Для данного действия требуется авторизация | Для цієї дії потрібна авторизація'));
+            self::log_unauthorize();
+            redirect('/');
+        }
+        
         $user = array();
-        if (is_numeric($this->route[F_ALIAS])) {
-            if (!App::$auth->isAuth) {
-                MsgQueue::msg(MsgType::ERROR, __('This action requires authorization | Для данного действия требуется авторизация | Для цієї дії потрібна авторизація'));
-                self::log_unauthorize();
-                redirect('/');
+        if (is_numeric($this->route[F_ALIAS] ?? '') && ($model->validate_id_abon((int)$this->route[F_ALIAS]))) {
+            $abon = $model->get_abon((int)$this->route[F_ALIAS]);
+        } else {
+            $abon_hash = ($this->route[F_ALIAS] ?? '');
+            if (!$model->validate_hash_abon($abon_hash)) {
+                MsgQueue::msg(MsgType::ERROR, __('Subscriber details not specified | Не указаны данные абонента | Не вказано дані абонента'));
+                redirect();
             }
-            $user = $model->get_user_by_abon_id((int)$this->route[F_ALIAS]);
+            $abon = $model->get_abon_by_hash($abon_hash);
+        }
+
+//        debug($_GET, '$_GET', die: 0);
+//        debug($this->route, '$this->route', die: 0);
+        
+        $user = $model->get_user($abon[Abon::F_USER_ID]);
+        $A = $abon;
+        $U = $user;
+        
+        if (!can_view(Module::MOD_ABON)) {
             if ($_SESSION[User::SESSION_USER_REC][User::F_ID] != $user[User::F_ID]) {
                 MsgQueue::msg(MsgType::ERROR, __('You are requesting someone else\'s document | Вы запрашиваете чужой документ | Ви запитуєте чужий документ'));
                 redirect('/');
             }
-            $abon = $model->get_abon((int)$this->route[F_ALIAS]);
-
-        } else {
-            $abon_hash = $this->route[F_ALIAS];
-            $abon = $model->get_abon_by_hash($abon_hash);
-            $user = $model->get_user($abon[Abon::F_USER_ID]);
         }
-
-
-
-//        debug($_GET, '$_GET', die: 0);
-//        debug($this->route, '$this->route', die: 0);
-
-
-
-        $A = $abon;
-        $U = $user;
-
 
         if(isset($_GET[Conciliation::F_DATE1_STR])) {
             $date1 = strtotime($_GET[Conciliation::F_DATE1_STR]);

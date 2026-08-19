@@ -25,13 +25,13 @@ use config\tables\Module;
 
 class SecurityController extends AdminBaseController {
 
-    
-    
-    private const URI_INDEX = '/admin/security';
-    private const URI_EDIT_TYPE = '/admin/security/editType';
-    private const URI_SAVE_TYPE = '/admin/security/saveType';
-    private const URI_DELETE_BLOCKED_IP = '/admin/security/deleteBlockedIp';
-    private const URI_DELETE_ATTACK_EVENT = '/admin/security/deleteAttackEvent';
+
+
+    public const URI_INDEX = '/admin/security';
+    public const URI_EDIT_TYPE = '/admin/security/editType';
+    public const URI_SAVE_TYPE = '/admin/security/saveType';
+    public const URI_DELETE_BLOCKED_IP = '/admin/security/deleteBlockedIp';
+    public const URI_DELETE_ATTACK_EVENT = '/admin/security/deleteAttackEvent';
 
 
 
@@ -105,16 +105,11 @@ class SecurityController extends AdminBaseController {
 
         return sprintf(
             '%d %s (%d %s %d %s %d %s %d %s)',
-            $seconds,
-            __('sec.'),
-            $days,
-            __('d.'),
-            $hours,
-            __('h.'),
-            $minutes,
-            __('min.'),
-            $secs,
-            __('sec.')
+            $seconds, __('sec.'),
+            $days,    __('d.'),
+            $hours,   __('h.'),
+            $minutes, __('min.'),
+            $secs,    __('sec.')
         );
     }
 
@@ -151,6 +146,10 @@ class SecurityController extends AdminBaseController {
         }
         unset($blockedIp);
 
+        usort($blockedIps, static function ($a, $b) {
+            return $b['trigger_counts'] <=> $a['trigger_counts'];
+        });
+
         $title = __('Security module');
 
         $this->setVariables([
@@ -158,9 +157,6 @@ class SecurityController extends AdminBaseController {
             'attack_types' => $attackTypes,
             'attack_events' => $attackEvents,
             'blocked_ips' => $blockedIps,
-            'uri_edit_type' => self::URI_EDIT_TYPE,
-            'uri_delete_blocked_ip' => self::URI_DELETE_BLOCKED_IP,
-            'uri_delete_attack_event' => self::URI_DELETE_ATTACK_EVENT,
         ]);
 
         View::setMeta(

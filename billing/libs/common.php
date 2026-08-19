@@ -88,6 +88,7 @@ enum DataTypes {
     case LONG;
     case FLOAT;
     case STR;
+    case TEXT;
 }
 
 

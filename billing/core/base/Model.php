@@ -72,6 +72,12 @@ class Model {
      */
     public static    array $success = [];
 
+    /**
+     * Массив записи информационных сообщений
+     * @var array
+     */
+    public static    array $info = [];
+
 
 
     public function __construct() {
@@ -90,7 +96,7 @@ class Model {
      * @param string $msg
      * @return void
      */
-    public static function add_error_info(string $msg): void {
+    public static function msgError(string $msg): void {
         self::$errors[] = $msg;
     }
 
@@ -102,11 +108,46 @@ class Model {
      * @param string $msg
      * @return void
      */
-    public static function add_success_info(string $msg): void {
+    public static function msgSuccess(string $msg): void {
         self::$success[] = $msg;
     }
 
 
+
+    /**
+     * Добавление строки в массив $info[]
+     * для последующего использования successToSession();
+     * @param string $msg
+     * @return void
+     */
+    public static function msgInfo(string $msg): void {
+        self::$success[] = $msg;
+    }
+
+
+    /**
+     * Отправка всех сообщений в соответсвующие очереди и очистка очередей.
+     * @return void
+     */
+    public function msgToQueue() {
+        
+        if (self::$errors) {
+            MsgQueue::msg(MsgType::ERROR, self::$errors);
+            self::$errors = [];
+        }
+
+        if (self::$success) {
+            MsgQueue::msg(MsgType::SUCCESS, self::$success);
+            self::$success = [];
+        }
+
+        if (self::$info) {
+            MsgQueue::msg(MsgType::INFO, self::$info);
+            self::$info = [];
+        }
+    }
+
+    
 
     public function errorsToSession(string $session_field = SessionFields::ERROR) {
 //        $errors = '<ul>';
@@ -213,7 +254,7 @@ class Model {
         if (is_empty($id_value)) { return false; }
         if (!((array_key_exists($table_name, self::$CACHE_ID_BY_TABLE)) and (array_key_exists($id_value, self::$CACHE_ID_BY_TABLE[$table_name])))) {
             try {
-                $rez = $this->findBySql("SELECT `{$field_id}` FROM `{$table_name}` WHERE `{$field_id}` = {$id_value}");
+                $rez = $this->findBySql("SELECT `{$field_id}` FROM `{$table_name}` WHERE `{$field_id}` = '{$id_value}'");
                 self::$CACHE_ID_BY_TABLE[$table_name][$id_value] = (count($rez)==1);
             } catch (\Exception $exc) {
                 throw new \Exception(
@@ -250,7 +291,59 @@ class Model {
     }
 
     
+    
+    /**
+     * Проверяет валидность ID пользователя
+     * @param int|null $id ID пользователя
+     * @return bool true — ID существует
+     */
+    function validate_id_user(?int $id): bool {
+        if (empty($id)) { return false; }
+        return $this->validate_id(User::TABLE, $id, User::F_ID);
+    }
 
+    
+    
+    /**
+     * Проверяет валидность ID абонента
+     * @param int|null $id ID абонента
+     * @return bool true — ID существует
+     */
+    function validate_id_abon(?int $id): bool {
+        if (empty($id)) { return false; }
+        return $this->validate_id(Abon::TABLE, $id, Abon::F_ID);
+    }
+    
+    
+    
+    /**
+     * Проверяет валидность хэша абонента
+     *
+     * Метод проверяет, существует ли запись в таблице абонентов 
+     * с указанным хэшированным идентификатором.
+     *
+     * @param string|null $abon_hash Хэш ID абонента для проверки
+     * @return bool Возвращает true, если хэш валиден и запись существует, 
+     *              иначе false
+     */
+    function validate_hash_abon(?string $abon_hash): bool {
+        if (empty($abon_hash)) { return false; }
+        return $this->validate_id(table_name: Abon::TABLE, id_value: $abon_hash, field_id: Abon::F_ID_HASH);
+    }
+    
+    
+    /**
+     * Проверяет валидность ID счёта-фактуры
+     * @param int|null $id ID счёта-фактуры
+     * @return bool true — ID существует
+     */
+    function validate_id_invoice(?int $id): bool {
+        if (empty($id)) { return false; }
+        return $this->validate_id(Invoice::TABLE, $id, Invoice::F_ID);
+    }
+    
+    
+    
     /**
      * Кэш-массив таблиц и строк
      * для функции get_row_by_id(string $table, int $id)
@@ -444,6 +537,25 @@ class Model {
 
 
     /**
+     * Возвращает запись-массив параметров Абонента.
+     * @param int $id
+     * @return array
+     */
+    public function get_abon(int $id): array {
+        if ($id === 0) {
+            return $this->get_abon_0();
+        }
+        if ($this->validate_id_abon($id)) {
+            return $this->get_row_by_id(Abon::TABLE, $id, Abon::F_ID);
+        } else {
+            throw new \Exception("get_abon($id): " . __('ID is not correct | ID не верен | ID не вірний'));
+        }
+    }
+    
+    
+    
+    
+    /**
      * Возвращает служебную абонентскую запись,
      * используемую для регистрации не распределённых платежей
      * @return array
@@ -578,7 +690,7 @@ class Model {
      */
     function update_row_by_id(string $table, array $row, string $field_id = self::F_ID, bool $update_modified = true): bool {
         if (!$this->validate_id(table_name: $table, field_id: $field_id, id_value: $row[$field_id])) {
-            self::add_error_info("No Valid {$table}[{$row[$field_id]}]");
+            self::msgError("No Valid {$table}[{$row[$field_id]}]");
             return false;
         }
         $update_items = array();
@@ -691,7 +803,10 @@ class Model {
      * @param string $salt
      * @return string
      */
-    static function get_md5_pass(string $pass, string $salt): string {
+    static function get_md5_pass(string $pass, string $salt = ''): string {
+        if (empty($salt)) {
+            $salt = strval(mt_rand(1111, 9999));
+        }
         return md5(md5($pass).$salt);
     }
 
@@ -708,24 +823,7 @@ class Model {
     }
 
 
-    /**
-     * Получить следующий ID для таблицы
-     * @param string $table
-     * @param string $field_id
-     * @return int
-     * @throws \Exception
-     */
-    function get_next_id(string $table = User::TABLE, string $field_id = User::F_ID): int {
-        $sql = "SELECT MAX($field_id) AS max_id FROM `$table`";
-        $row = $this->get_rows_by_sql($sql);
-        if (!$row) {
-            throw new \Exception("Ошибка выполнения запроса: $sql");
-        }
-        return $row[0]['max_id'] + 1;
-    }
-
-
-
+    
     function delete_rows_by_field(string $table, string $field_id, int|string $value_id): bool {
         $sql = "DELETE FROM `{$table}` WHERE `{$field_id}`={$value_id}";
         return $this->execute($sql);
@@ -949,4 +1047,77 @@ class Model {
 
 
 
+    /**
+     * Получить следующий ID для таблицы
+     * @param string $table
+     * @param string $field_id
+     * @return int
+     * @throws \Exception
+     */
+    function get_next_id(string $table = User::TABLE, string $field_id = User::F_ID): int {
+        $sql = "SELECT MAX($field_id) AS max_id FROM `$table`";
+        $row = $this->get_rows_by_sql($sql);
+        if (!$row) {
+            throw new \Exception("Ошибка выполнения запроса: $sql");
+        }
+        return $row[0]['max_id'] + 1;
+    }
+
+
+
+    /**
+     * Возвращает следующее значение AUTO_INCREMENT для указанной таблицы
+     *
+     * Метод пытается получить информацию через INFORMATION_SCHEMA,
+     * если это не удаётся — использует SHOW TABLE STATUS.
+     *
+     * @param string $table_name Имя таблицы
+     * @return int|null Следующее значение AUTO_INCREMENT или null в случае ошибки
+     */
+    public function get_next_autoincrement(string $table_name): int|null
+    {
+        $table_name = trim($table_name);
+        if (empty($table_name)) {
+            self::msgError(__('Table name is empty | Имя таблицы пусто | Ім\'я таблиці порожнє'));
+            return null;
+        }
+
+        // Экранируем имя таблицы
+        $table_name = str_replace('`', '', $table_name);
+
+        // Пробуем через INFORMATION_SCHEMA
+        $sql = "SELECT AUTO_INCREMENT 
+                FROM INFORMATION_SCHEMA.TABLES 
+                WHERE TABLE_SCHEMA = DATABASE() 
+                AND TABLE_NAME = :table_name";
+
+        $result = $this->query($sql, ['table_name' => $table_name], fetchCell: 0);
+
+        if ($result !== false && $result !== null && $result !== '') {
+            return (int)$result;
+        }
+
+        // Запасной вариант через SHOW TABLE STATUS
+        $sql = "SHOW TABLE STATUS WHERE Name = :table_name";
+        $result = $this->query($sql, ['table_name' => $table_name]);
+
+        if ($result === false || empty($result)) {
+            self::msgError(__('Error getting table parameters | Ошибка получения параметров таблицы | Помилка отримання параметрів таблиці') . ": {$table_name}");
+            self::msgError($this->db->errorInfo());
+            return null;
+        }
+
+        $row = $result[0] ?? [];
+        $autoIncrement = $row['Auto_increment'] ?? null;
+
+        if ($autoIncrement === null) {
+            self::msgError(__('Table has no AUTO_INCREMENT field | Таблица не имеет AUTO_INCREMENT поля | Таблиця не має AUTO_INCREMENT поля') . ": {$table_name}");
+            return null;
+        }
+
+        return (int)$autoIncrement;
+    }
+    
+    
+    
 }

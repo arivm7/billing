@@ -21,7 +21,7 @@
 #
 #  Общий алгоритм работы:
 #    1. Чтение конфиг-файла (~/.config/ri-network/sms_sender.conf).
-#       Если конфига нет — он создаётся из секции [CONFIG START]..[CONFIG END]
+#       Если конфига нет — он создаётся из секции [CONFIG_START]..[CONFIG_END]
 #       этого же скрипта (см. save_config_file()).
 #    2. Разбор служебных флагов командной строки (-h, -v, --test* и т.д.),
 #       если они переданы первым аргументом — выполняются и скрипт завершается.
@@ -48,13 +48,14 @@ set -o pipefail
 
 APP_TITLE="Скрипт отправки SMS через KDE Connect и регистрацию в базе https://my.ri.net.ua/api"
 COPYRIGHT="Copyright (C) 2006-2025 Ariv <ariv@meta.ua> | https://github.com/arivm7 | RI-Network, Kiev, UK"
-VERSION="1.4.0 (2026-07-13)"
+VERSION="1.4.1 (2026-08-10)"
 LAST_CHANGES="\
+v1.4.1 (2026-08-10): Добавлено автодополнение командной строки
 v1.4.0 (2026-07-13): Добавлено тестирование доступа к API --test | --test-all | --test-dev | --test-api
 v1.3.0 (2026-03-01): Добавлена функция проверки доступности устройства KDE Connect 
 v1.2.0 (2026-02-26): Добавление команды установки скрипта в указанное место, а также для перезаписи конфига.
 v1.1.0 (2026-01-19): Добавление конфиг-файла для хранения параметров
-v1.0.0 (2026-01-18): Базовая проверка, отправка СМС и регистрация в базе
+v1.0.0 (2026-01-18): Базовая проверка, отправка SMS и регистрация в базе
 "
 
 APP_PATH=$(cd "$(dirname "$0")" && pwd)     # Путь размещения исполняемого скрипта
@@ -72,7 +73,7 @@ CONFIG_FILE="${CONFIG_PATH}/${FILE_NAME}.conf"
 ##
 ##  Конфиг для скрипта sms_sender.sh
 ##  Из пакета биллинговой системы RI-Network
-##  VERSION 1.2.0 (2026-02-26)
+##  VERSION 1.3.0 (2026-08-10)
 ##
 
 #
@@ -108,13 +109,13 @@ waitsending=5
 #  Команда API для регистрации SMS
 #  из billing/core/Api.php
 #
-CMD_SMS_REG="sms_reg"
-F_AID="aid"
-F_CMD="cmd"
-F_TEXT="text";
-F_PHONE_NUMBER="phone_num"
-URI_CMD2="/api/cmd2"
-URL_API="https://my.ri.net.ua${URI_CMD2}"
+API_CMD_SMS_REG="sms_reg"
+API_F_AID="aid"
+API_F_CMD="cmd"
+API_F_TEXT="text";
+API_F_PHONE_NUMBER="phone_num"
+API_URI_CMD2="/api/cmd2"
+API_URL="https://my.ri.net.ua${API_URI_CMD2}"
 
 
 
@@ -150,7 +151,7 @@ VALID_OPERATORS=(
 # Терминальные цвета для вывода информации
 #
 COLOR_USAGE="\033[1;32m"           # Терминальный цвет для вывода переменной статуса (светло-бирюзовый)
-COLOR_INFO="\033[0;33m"            # Терминальный цвет для вывода информации (об ошибке или причине выхода) (оранжевый)
+COLOR_INFO="\033[1;30m"            # Терминальный цвет для вывода информации (оранжевый)
 COLOR_INFO1="\033[2;32m"           # Терминальный цвет для вывода переменной статуса (тёмно-бирюзовый)
 COLOR_TEXT="\033[1;32m"            # Терминальный цвет для вывода переменной статуса (бирюзовый)
 COLOR_ERROR="\033[0;31m"           # Терминальный цвет для вывода ошибок (красный)
@@ -191,7 +192,13 @@ declare -A DEPENDENCIES_REQUIRED=(
 #
 # Рекомендуемый путь по умолчанию для установки скрипта
 #
-INSTALL_PATH="$HOME/bin"                        
+INSTALL_PATH="$HOME/bin"
+
+#
+# Параметры подключения скрипта автодополнений
+#
+COMPLETION_FILENAME="sms_sender_completion.bash"
+BASHRC_FILENAME="$HOME/.bashrc"
 
 ##
 ##  Конец секции конфига
@@ -401,7 +408,7 @@ install() {
         }
     fi
 
-    # Копирование
+    # Копирование основного скрипта
     if cp "$src" "$dest"; then
         chmod +x "$dest" || { echo "Ошибка изменения chmod файла"; return 1; }
         msg_ok "Установлено: $dest"
@@ -418,12 +425,47 @@ install() {
         if [[ "$ans" =~ ^[Yy]$ ]]; then
             mv -i "$CONFIG_FILE" "${CONFIG_FILE}.old"
             msg_info "Старый Конфиг перемещен в ${CONFIG_FILE}.old"
-            return 0
         else 
             msg_info "Оставлен старый конфиг ${COLOR_FILENAME}${CONFIG_FILE}${COLOR_OFF}"
-            return 0
         fi
     fi
+
+    # --- Установка автодополнения ---
+    local src_dir
+    src_dir="$(dirname "$src")"
+    local completion_src="${src_dir}/${COMPLETION_FILENAME}"
+    if [[ -f "$completion_src" ]]; then
+        msg_info "Установка автодополнения в ${CONFIG_PATH}..."
+        mkdir -p "${CONFIG_PATH}" || {
+            msg_error "Не удалось создать каталог ${CONFIG_PATH}"
+        }
+        local completion_dest="${CONFIG_PATH}/${COMPLETION_FILENAME}"
+        if cp "$completion_src" "$completion_dest"; then
+            chmod 644 "$completion_dest"
+            msg_ok "Автодополнение скопировано в ${completion_dest}"
+
+            # Добавляем source в ~/.bashrc, если отсутствует
+            local source_line="[[ -f \"${completion_dest}\" ]] && source \"${completion_dest}\""
+            if ! grep -qF "$source_line" "${BASHRC_FILENAME}" 2>/dev/null; then
+                {
+                    echo ""
+                    echo "# Автодополнение для sms_sender.sh (установлено автоматически)"
+                    echo "$source_line" 
+                } >> "${BASHRC_FILENAME}"
+                msg_ok "Строка добавлена в ${BASHRC_FILENAME}"
+                msg_info "Для подключения автодополнений перезапустите терминал или выполните ${COLOR_USAGE}source ${BASHRC_FILENAME}${COLOR_OFF}"
+            else
+                msg_info "Строка уже присутствует в ${BASHRC_FILENAME}"
+            fi
+        else
+            msg_error "Не удалось скопировать автодополнение"
+        fi
+    else
+        msg_info "Файл автодополнения (${COMPLETION_FILENAME}) не найден рядом со скриптом. Пропускаем."
+    fi
+
+    msg_info "Установка завершена."
+    return 0
 }
 
 
@@ -431,9 +473,9 @@ install() {
 # -------------------------
 # Показать краткое использование скрипта
 # -------------------------
-print_usage() 
+print_usage()
 {
-echo -e "$(cat << EOF     
+echo -e "$(cat << EOF
 ${COLOR_INFO}${APP_TITLE}${COLOR_OFF}
 
 ${COLOR_INFO}Использование:${COLOR_OFF} ${COLOR_USAGE}$APP_NAME${COLOR_OFF} <${COLOR_USAGE}PHONE${COLOR_OFF}> <${COLOR_USAGE}MESSAGE${COLOR_OFF}> [${COLOR_USAGE}ABON_ID${COLOR_OFF}]
@@ -531,7 +573,7 @@ api_test()
     local code
 
     code=$(curl -s -o /dev/null -w "%{http_code}" \
-        -X POST "${URL_API}" \
+        -X POST "${API_URL}" \
         -H "Authorization: Bearer ${TOKEN}" \
         -d "cmd=test_auth")
 
@@ -706,8 +748,9 @@ case "${1:-}" in
 
 
     --install)
-        echo "Установка скрипта в указанное место: $2"
-        install "$2"
+        dest="${2:-$INSTALL_PATH}"
+        echo "Установка скрипта в указанное место: $dest"
+        install "$dest"
         exit 0
         ;;
 esac
@@ -729,7 +772,7 @@ check_dependencies_required
 phone="${1:-}"
 
 #
-#  Отправляемое соощение
+#  Отправляемое сообщение
 #
 msg="${2:-}"
 
@@ -785,12 +828,12 @@ if [ -n "${abon_id}" ]; then
 
     echo -e "${PREFIX_INFO} Регистрация в базе"
 
-    response=$(curl -s -w "%{http_code}" -X POST "${URL_API}" \
+    response=$(curl -s -w "%{http_code}" -X POST "${API_URL}" \
         -H "Authorization: Bearer ${TOKEN}" \
-        -d "${F_CMD}=${CMD_SMS_REG}" \
-        -d "${F_AID}=${abon_id}" \
-        -d "${F_PHONE_NUMBER}=${phone}" \
-        -d "${F_TEXT}=${msg}")
+        -d "${API_F_CMD}=${API_CMD_SMS_REG}" \
+        -d "${API_F_AID}=${abon_id}" \
+        -d "${API_F_PHONE_NUMBER}=${phone}" \
+        -d "${API_F_TEXT}=${msg}")
 
     rc=$?
 

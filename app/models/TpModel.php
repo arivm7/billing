@@ -21,6 +21,7 @@ use config\tables\Firm;
 use config\tables\TP;
 use config\tables\TSUserTp;
 use config\tables\User;
+use config\tables\Abon;
 
 /**
  * Description of TpModel.php
@@ -63,18 +64,18 @@ class TpModel extends AppBaseModel {
     ): int|false 
     {
         if (!$this->validate_id(DevAclTable::TABLE, $aclTableId, DevAclTable::F_ID)) {
-            self::add_error_info('Invalid ACL table ID');
+            self::msgError('Invalid ACL table ID');
             return false;
         }
 
         if (!is_null($tpId) && !$this->validate_id(TP::TABLE, $tpId, TP::F_ID)) {
-            self::add_error_info('Invalid TP ID');
+            self::msgError('Invalid TP ID');
             return false;
         }
 
         $address = trim($address);
         if (!(validate_ip($address) || is_ip_net($address))) {
-            self::add_error_info('Invalid ACL address');
+            self::msgError('Invalid ACL address');
             return false;
         }
 
@@ -237,6 +238,85 @@ class TpModel extends AppBaseModel {
 
     }
     
+
+    function get_free_id_v0(array $tp): int {
+
+        self::msgInfo("TP: [".$tp[TP::F_ID]."] ".$tp[TP::F_TITLE]);
+        self::msgInfo("ABON_ID from: " . $tp[TP::F_ABON_ID_RANGE_START]);
+        self::msgInfo("ABON_ID __to: " . $tp[TP::F_ABON_ID_RANGE_END]);
+
+        $new_id = 0;
+        if( $tp[TP::F_ABON_ID_RANGE_START] > 0 AND
+            $tp[TP::F_ABON_ID_RANGE_END] > 0 AND
+            $tp[TP::F_ABON_ID_RANGE_START] < $tp[TP::F_ABON_ID_RANGE_END] )
+        {
+            $count_probes = App::get_config('tp_abon_id_count_proposes');
+            for ($i =1; $i < $count_probes; $i++) {
+                $new_id = rand($tp[TP::F_ABON_ID_RANGE_START], $tp[TP::F_ABON_ID_RANGE_END]);
+                self::msgInfo('new ID: '.$new_id);
+                if($this->validate_id_user($new_id) || $this->validate_id_abon($new_id)) {
+                    self::msgInfo('id занят');
+                    $new_id = 0;
+                } else {
+                    self::msgInfo('id свободен');
+                    break;
+                }
+            }
+        }
+
+        if($new_id == 0) {
+            self::msgInfo("В указанном диапазоне найти свободный id не удалось" . (!empty($count_probes) ? " за '.$count_probes.' проб." : "."));
+            self::msgInfo("Берём следующий свободный из базы.");
+            $new_id = $this->get_next_autoincrement(User::TABLE);
+        }
+        self::msgInfo('Свободный ID: '.$new_id);
+        return $new_id;
+    }    
     
+
+    
+    /**
+     * Находит случайный свободный ID для нового абонента в заданном диапазоне
+     *
+     * @param array $tp Массив данных технической площадки
+     * @return int Случайный свободный ID
+     * @throws \Exception
+     */
+    public function get_free_id(array $tp): int
+    {
+        $start = (int)($tp[TP::F_ABON_ID_RANGE_START] ?? 0);
+        $end   = (int)($tp[TP::F_ABON_ID_RANGE_END] ?? 0);
+
+        if ($start <= 0 || $end <= 0 || $start >= $end) {
+            self::msgInfo('Диапазон ID не задан, используется автоинкремент');
+            return (int)$this->get_next_autoincrement(Abon::TABLE);
+        }
+
+        // Получаем занятые ID
+        $sql = "
+            SELECT `id` FROM `" . User::TABLE . "` WHERE `".User::F_ID."` BETWEEN ? AND ?
+            UNION
+            SELECT `id` FROM `" . Abon::TABLE . "` WHERE `".Abon::F_ID."` BETWEEN ? AND ?
+        ";
+        $occupied = $this->query($sql, [$start, $end, $start, $end], fetchVector: 0);
+
+        if ($occupied === false) {
+            throw new \Exception('Ошибка получения списка занятых ID');
+        }
+
+        // Генерируем все ID диапазона и вычитаем занятые
+        $allIds = range($start, $end);
+        $freeIds = array_diff($allIds, $occupied);
+
+        if (empty($freeIds)) {
+            self::msgInfo("Свободных ID в диапазоне нет, используется автоинкремент");
+            return (int)$this->get_next_autoincrement(User::TABLE);
+        }
+
+        // Возвращаем случайный свободный ID
+        $freeId = $freeIds[array_rand($freeIds)];
+        self::msgInfo("Найден случайный свободный ID: {$freeId}");
+        return $freeId;
+    }    
     
 }

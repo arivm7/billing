@@ -82,8 +82,7 @@ EXEC_SCRIPTS=(
     "scripts/rotate_log.sh"
     "scripts/i18n.sh"
     "codex.run.sh"
-    "scripts/parse_log_attack.sh"
-    "scripts/parse_log_attack2.sh"
+    "scripts/parse_cidr_logs.sh"
 )
 
 for f in "${EXEC_SCRIPTS[@]}"; do

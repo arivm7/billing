@@ -50,11 +50,17 @@ $html_text = ($first_line_attr
     </div>
 </fieldset>
 <?php $sms_info = get_sms_info_rec($notice_text); ?>
-<div class='text-secondary'>
-    <?=__('Number of characters | Количество символов | Кількість символів')?>: <?= $sms_info['len']; ?>. 
-    <?=__('Total SMS | Всего СМС | Усього СМС')?>: <?= $sms_info['count_sms']; ?> 
-    (<?= $sms_info['full_sms']; ?> <?=__('full and | полных и | повних та')?> 
-    <?= $sms_info['char_in_last_sms']; ?><span class="fs-7">/<?= $sms_info['chars1sms']; ?></span> 
-    <?=__('characters in the last | символов в последнем | символів в останньому')?>)
+<div class='text-secondary fs-7'>
+    <?php 
+        $format = __(
+              'Number of characters: %d. Total SMS: %d (Of which %d are complete, and %d from %d characters in the last)'
+            . ' | '
+            . 'Количество символов: %d. Всего СМС: %d (Из них %d полных, и %d из %d символов в последнем)'
+            . ' | '
+            . 'Кількість символів: %d. Всього SMS: %d (З них %d повних, і %d із %d символів в останньому)'
+            );
+        printf($format, $sms_info['len'], $sms_info['count_sms'], $sms_info['full_sms'], $sms_info['char_in_last_sms'], $sms_info['chars1sms']);
+    ?>
+    
 </div>
 <br>

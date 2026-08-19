@@ -18,7 +18,16 @@
  */
 
 date_default_timezone_set('Europe/Kiev');
-ini_set("session.use_trans_sid", true);
+/**
+ * Эта настройка встраивает PHPSESSID прямо в URL (в ссылки на странице), а не только в куку. 
+ * На проекте с админкой/суперадмином это значит: session ID утекает через Referer-заголовок 
+ * при переходе по внешней ссылке, попадает в логи Apache (access.log пишет полный URL с query string), 
+ * в историю браузера, в случайно скопированную ссылку. Современный PHP по умолчанию это выключен 
+ * ровно поэтому — вы явно включаете обратно то, что специально выключено. 
+ * У нас уже везде используются куки (сессия, язык, тема) — TRANS_SID не нужен вообще, 
+ * я бы убрал строку целиком, а не просто закомментировал.
+ */
+ini_set("session.use_trans_sid", false);
 //ini_set('error_reporting', E_ALL);
 ini_set('display_errors', 1);
 ini_set('display_startup_errors', 1);
@@ -34,7 +43,7 @@ const SERVER_PORT_DEFAULT    = '443';
  * Адрес этого хоста
  */
 define('URL_DOMAIN', $_SERVER['HTTP_HOST'] ?? SERVER_NAME_DEFAULT);
-define('URL_HOST', "https://".URL_DOMAIN."");
+define('URL_HOST', REQUEST_SCHEME_DEFAULT."://".URL_DOMAIN."");
 
 /**
  * Адрес редиректа после авторизации/выхода

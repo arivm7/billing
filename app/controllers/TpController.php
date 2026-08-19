@@ -23,6 +23,7 @@ use billing\core\MsgQueue;
 use billing\core\MsgType;
 use billing\core\Api;
 use PAStatus;
+use config\AutoCorrect;
 use config\FwInput;
 use config\SessionFields;
 use config\tables\DevAclList;
@@ -172,7 +173,7 @@ class TpController extends AppBaseController {
             !$this->db->validate_id(Firm::TABLE, $firmId, Firm::F_ID)
             || empty($this->db->getActiveAgentFirmById($firmId))
         ) {
-            MsgQueue::msg(MsgType::ERROR, __('Business not found or not available for selection | Предприятие не найдено или недоступно для выбора | Підприємство не знайдено або недоступне для вибору'));
+            MsgQueue::msg(MsgType::ERROR, __('Firm not found or not available for selection | Предприятие не найдено или недоступно для выбора | Підприємство не знайдено або недоступне для вибору'));
             $_SESSION[SessionFields::FORM_DATA][TP::POST_REC] = $tp;
             redirect(TP::URI_ADD);
         }
@@ -337,7 +338,7 @@ class TpController extends AppBaseController {
         }
         
         $my = $_SESSION[User::SESSION_USER_REC];
-        $my_tp_list = $this->db->get_my_tp_id_list();
+        $my_tp_list = $this->db->get_my_tp_id_list(active: null);
 
         if (!in_array($tp_id, $my_tp_list)) {
             MsgQueue::msg(MsgType::ERROR, __('Someone else\'s technical site | Чужая техплощадка | Чужий техмайданчик'));
@@ -2132,6 +2133,13 @@ class TpController extends AppBaseController {
                 TP::F_MIK_FTP_FOLDER        => null,
                 TP::F_MIK_FTP_GETPATH       => null,
             ],
+            DataTypes::TEXT->name => [
+                TP::F_TITLE                 => '',
+                TP::F_ADDRESS               => null,
+                TP::F_DESCRIPTION           => null,
+                TP::F_COST_PER_M_DESCRIPTION => null,
+                TP::F_COST_TP_DESCRIPTION   => null,
+            ],
         ];
 
         foreach ($fields as $type => $rows) {
@@ -2171,6 +2179,19 @@ class TpController extends AppBaseController {
                     foreach ($rows as $field => $value) {
                         if (isset($data[$field])) {
                             $data[$field] = (string)$data[$field];
+                        } else {
+                            $data[$field] = $value;
+                        }
+                    }
+                    break;
+
+                case DataTypes::TEXT->name:
+                    foreach ($rows as $field => $value) {
+                        if (isset($data[$field])) {
+                            /**
+                             * Автозамена
+                             */
+                            $data[$field] = AutoCorrect::correct($data[$field]);
                         } else {
                             $data[$field] = $value;
                         }

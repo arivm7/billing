@@ -14,11 +14,15 @@
 namespace billing\core;
 
 use billing\core\base\Lang;
+use billing\core\MsgQueue;
+use billing\core\MsgType;
+use app\controllers\AppBaseController;
 use app\models\AuthModel;
 use app\widgets\LangSelector\LangSelector;
 use app\widgets\Theme\ThemeSelector;
 use config\tables\Perm;
 use config\tables\User;
+use config\Auth;
 
 /**
  * Description of App.php
@@ -98,8 +102,31 @@ class App {
     }
 
 
+    
     static function lang(): string {
         return App::$app->get_config('lang_curr')[Lang::F_CODE];
     }
+    
+    
+    
+    static function desireAutch() {
+        if (!self::isAuth()) {
+            MsgQueue::msg(MsgType::ERROR_AUTO, __('Please log in | Авторизуйтесь, пожалуйста | Авторизуйтесь, будь ласка'));
+            AppBaseController::log_unauthorize();
+            redirect(Auth::URI_LOGIN);
+        }
+    }
+    
+    
+    
+    static function desireRight(bool $can, string $msg = '') {
+        if (!$can) {
+            if (empty($msg)) {$msg = __('No rights | Нет прав | Немає прав'); }
+            MsgQueue::msg(MsgType::ERROR_AUTO, $msg);
+            AppBaseController::log_no_rights();
+            redirect();
+        }
+    }
+    
 
 }

@@ -13,12 +13,38 @@
 
 use billing\core\App;
 use config\tables\Module;
+use app\controllers\admin\SecurityController;
+
+
+
+/**
+ * Данные из контроллера
+ *
+ * @var string $title
+ * @var array $attack_types
+ * @var array $attack_events
+ * @var array $blocked_ips
+ *
+ */
+
+$uri_edit_type = SecurityController::URI_EDIT_TYPE;
+$uri_delete_blocked_ip = SecurityController::URI_DELETE_BLOCKED_IP;
+$uri_delete_attack_event = SecurityController::URI_DELETE_ATTACK_EVENT;
+
+$trigger_counts = 0;
+foreach ($blocked_ips as $blockedIp) {
+    $trigger_counts += $blockedIp['trigger_counts'];
+}
+
 ?>
 <div class="container my-4">
     <h1 class="display-6 mb-4"><?= h($title) ?></h1>
 
+    <!--
 
-    <!-- Tabs -->
+    Tabs
+
+    -->
     <ul class="nav nav-tabs mb-3" id="securityTabs" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link active" id="blocked-tab" data-bs-toggle="tab" data-bs-target="#blocked" type="button" role="tab">
@@ -39,17 +65,43 @@ use config\tables\Module;
 
     <div class="tab-content" id="securityTabsContent">
 
-        <!-- Заблокированные IP -->
+        <!--
+
+        Заблокированные IP
+
+        -->
         <div class="tab-pane fade show active" id="blocked" role="tabpanel">
             <div class="card shadow-sm">
                 <div class="card-body p-0">
+
+
+                    <table class="table table-striped table-hover w-auto m-3">
+                        <tr>
+                            <td class="text-end text-nowrap px-3">
+                                <?= __('Number of attack sources | Количество источников атак | Кількість джерел атак'); ?>:
+                            </td>
+                            <td class="font-monospace text-end px-3">
+                                <?= str_replace(" ", "&nbsp;", str_pad(number_format(count($blocked_ips), 0, '.', ' '), 12, ' ', STR_PAD_LEFT)); ?>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="text-end text-nowrap px-3">
+                                <?= __('Total number of attacks | Общее количество атак | Загальна кількість атак'); ?>:
+                            </td>
+                            <td class="font-monospace text-end px-3">
+                                <?= str_replace(" ", "&nbsp;", str_pad(number_format($trigger_counts, 0, '.', ' '), 12, ' ', STR_PAD_LEFT)); ?>
+                            </td>
+                        </tr>
+                    </table>
+
+                    <hr>
                     <table class="table table-striped table-hover mb-0">
                         <thead>
                             <tr>
                                 <th class="text-secondary">No</th>
                                 <th>IP</th>
                                 <th><?= __('Type') ?></th>
-                                <th class="text-center"><?= __('Trigger counts') ?></th>
+                                <th class="text-center text-wrap"><?= __('Trigger counts') ?></th>
                                 <th><?= __('Blocked at') ?></th>
                                 <th><?= __('Expires at') ?></th>
                                 <th class="text-end"><?= __('Actions') ?></th>
@@ -69,7 +121,11 @@ use config\tables\Module;
                                         <td class="text-secondary"><?= ++$orderNo ?></td>
                                         <td><a href="<?= untemplate(App::get_config('whois_web_service'), [App::get_config('whois_template_ip') => $blockedIp['ip']]); ?>" target="_blank"><?= h($blockedIp['ip']) ?></a></td>
                                         <td><?= h($blockedIp['event_type_title'] ?? ('#' . $blockedIp['event_type_id'])) ?></td>
-                                        <td class="text-center"><?= (int) $blockedIp['trigger_counts'] ?></td>
+                                        <td class="text-center text-nowrap font-monospace">
+                                            <?= str_replace(" ", "&nbsp;", str_pad(number_format($blockedIp['trigger_counts'], 0, '.', ' '), 12, ' ', STR_PAD_LEFT)); ?>
+                                        </td>
+                                        
+                                        
                                         <td><?= h($blockedIp['blocked_at_fmt']) ?></td>
                                         <td><?= h($blockedIp['expires_at_fmt']) ?></td>
                                         <td class="text-end text-nowrap">
@@ -90,7 +146,11 @@ use config\tables\Module;
             </div>
         </div>
 
-        <!-- События атак -->
+        <!--
+
+        События атак
+
+        -->
         <div class="tab-pane fade" id="events" role="tabpanel">
             <div class="card shadow-sm">
                 <div class="card-body p-0">

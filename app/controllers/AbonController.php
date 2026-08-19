@@ -1,5 +1,5 @@
 <?php
-/*
+/**
  *  Project : my.ri.net.ua
  *  File    : AbonController.php
  *  Path    : app/controllers/AbonController.php
@@ -8,19 +8,24 @@
  *  Created : 16 Sep 2025 12:49:54
  *  License : GPL v3
  *
- *  Copyright (C) 2025 Ariv <ariv@meta.ua> | https://github.com/arivm7 | RI-Network, Kiev, UK
+ *  @copyright (c) 2026 Ariv <ariv@meta.ua> | https://github.com/arivm7 | RI-Network, Kiev, UK
+ *  @author Ariv <ariv@meta.ua> | https://github.com/arivm7
+ * 
  */
 declare(strict_types=1);
 
 namespace app\controllers;
 
 use app\models\AbonModel;
+use app\models\TpModel;
 use billing\core\App;
 use billing\core\base\Lang;
 use billing\core\base\View;
+use billing\core\base\Model;
 use billing\core\MsgQueue;
 use billing\core\MsgType;
 use billing\core\Pagination;
+use billing\core\MikrotikDevice;
 use config\Icons;
 use DutyWarn;
 use config\Auth;
@@ -36,6 +41,7 @@ use config\tables\Notify;
 use config\tables\TP;
 use config\tables\PA;
 use config\tables\User;
+use config\Mik;
 use Valitron\Validator;
 use config\SessionFields;
 use config\tables\Invoice;
@@ -47,14 +53,16 @@ require_once DIR_LIBS . '/compare_functions.php';
 
 
 /**
- * Description of AbonController.php
- *
- * @author Ariv <ariv@meta.ua> | https://github.com/arivm7
+ * Контроллер для работы с данными абонентов
  */
 class AbonController extends AppBaseController {
-
     
-
+    
+    
+    const CMD_CHECK_ID = 'cmd_check_id';
+    
+    
+    
     /**
      * Возвращает статус для предупреждения абонента
      * в завиимости от оставшихся предоплаченных дней
@@ -211,17 +219,12 @@ class AbonController extends AppBaseController {
 
 
     function indexAction() {
-        if (!App::isAuth()) {
-            MsgQueue::msg(MsgType::ERROR_AUTO, __('Please log in | Авторизуйтесь, пожалуйста | Авторизуйтесь, будь ласка'));
-            self::log_unauthorize();
-            redirect(Auth::URI_LOGIN);
-        }
+        App::desireAutch();
+        App::desireRight(
+                can_use(Module::MOD_ABON), 
+                __('You do not have permission to work with subscribers | У вас нет прав для работы с абонентами | У вас немає прав для роботи з абонентами')
+                );
 
-        if (!can_use(Module::MOD_ABON)) {
-            MsgQueue::msg(MsgType::ERROR_AUTO, __('You do not have permission to work with subscribers | У вас нет прав для работы с абонентами | У вас немає прав для роботи з абонентами'));
-            self::log_no_rights();
-            redirect();
-        }
 
         $model = new AbonModel();
         
@@ -356,17 +359,11 @@ class AbonController extends AppBaseController {
 
 
     function lastAction() {
-        if (!App::isAuth()) {
-            MsgQueue::msg(MsgType::ERROR_AUTO, __('Please log in | Авторизуйтесь, пожалуйста | Авторизуйтесь, будь ласка'));
-            self::log_unauthorize();
-            redirect(Auth::URI_LOGIN);
-        }
-
-        if (!can_use(Module::MOD_ABON)) {
-            MsgQueue::msg(MsgType::ERROR_AUTO, __('You do not have permission to work with subscribers | У вас нет прав для работы с абонентами | У вас немає прав для роботи з абонентами'));
-            self::log_no_rights();
-            redirect();
-        }
+        App::desireAutch();
+        App::desireRight(
+                can_use(Module::MOD_ABON), 
+                __('You do not have permission to work with subscribers | У вас нет прав для работы с абонентами | У вас немає прав для роботи з абонентами')
+                );
 
         $model = new AbonModel();
 
@@ -1254,8 +1251,47 @@ class AbonController extends AppBaseController {
     }
     
     
+    private static function make_id_hash(int|string $id): string {
+        $hash = password_hash(strval($id), PASSWORD_DEFAULT);
+        $hash = explode('$', $hash)[3] ?? $hash;
+        $hash = preg_replace('/[^A-Za-z0-9]/', '', $hash);
+        return $hash;
+    }
+    
 
+    function hashAction() {
+
+        App::desireAutch();
+        App::desireRight(can_edit([Module::MOD_ABON]));
+
+        $model = new AbonModel();
+        
+        if  (
+                isset($this->route[F_ALIAS]) && is_numeric($this->route[F_ALIAS]) &&
+                $model->validate_id_abon(intval($this->route[F_ALIAS]))
+            )
+        {
+            $hash = self::make_id_hash($this->route[F_ALIAS]);
+            if  ($model->set_field_value(
+                        table_name: Abon::TABLE, field_id: Abon::F_ID, value_id: (int)$this->route[F_ALIAS], 
+                        field: Abon::F_ID_HASH, value: $hash, 
+                        update_access_time: true)
+                )
+            {
+                MsgQueue::msg(MsgType::SUCCESS_AUTO, __('ID HASH Saved | ID HASH Сохранён | ID HASH Збережено'));
+            }
+            
+        } else {
+            MsgQueue::msg(MsgType::ERROR, __('The ID is incorrect or not specified | ID не верен или не указан | ID не вірний або не вказаний'));
+        }
+        redirect();
+    }
+    
+    
+    
     function updateAction() {
+        App::desireAutch();
+        App::desireRight(can_edit(Module::MOD_ABON));
 
         $model = new AbonModel();
 
@@ -1315,17 +1351,8 @@ class AbonController extends AppBaseController {
 
 
     function editAction() {
-        if (!App::isAuth()) {
-            MsgQueue::msg(MsgType::ERROR,__('Please log in | Авторизуйтесь, пожалуйста | Авторизуйтесь, будь ласка'));
-            self::log_unauthorize();
-            redirect(Auth::URI_LOGIN);
-        }
-
-        if (!can_edit([Module::MOD_ABON])) {
-            MsgQueue::msg(MsgType::ERROR,__('No rights | Нет прав | Немає прав'));
-            self::log_no_rights();
-            redirect();
-        }
+        App::desireAutch();
+        App::desireRight(can_edit([Module::MOD_ABON]));
 
         $model = new AbonModel();
 
@@ -1354,22 +1381,8 @@ class AbonController extends AppBaseController {
         // debug($_POST, '_POST:');
         // debug($this->route, '$this->route:');
 
-        if (!App::isAuth())
-        {
-            MsgQueue::msg(MsgType::ERROR, __('Please log in | Авторизуйтесь, пожалуйста | Авторизуйтесь, будь ласка'));
-            self::log_unauthorize();
-            redirect(Auth::URI_LOGIN);
-        }
-
-        /**
-         * Проверяем права доступа к модлю
-         */
-        if (!can_use(Module::MOD_ABON))
-        {
-            MsgQueue::msg(MsgType::ERROR, __('No rights | Нет прав | Немає прав'));
-            self::log_no_rights();
-            redirect();
-        }
+        App::desireAutch();
+        App::desireRight(can_use(Module::MOD_ABON));
 
         $model = new AbonModel();
         /**
@@ -1516,17 +1529,8 @@ class AbonController extends AppBaseController {
 
 
     function restupdateAction() {
-        if (!App::isAuth()) {
-            MsgQueue::msg(MsgType::ERROR_AUTO, __('Please log in | Авторизуйтесь, пожалуйста | Авторизуйтесь, будь ласка'));
-            self::log_unauthorize();
-            redirect(Auth::URI_LOGIN);
-        }
-
-        if (!can_use(Module::MOD_ABON)) {
-            MsgQueue::msg(MsgType::ERROR_AUTO, __('No rights | Нет прав | Немає прав'));
-            self::log_no_rights();
-            redirect();
-        }
+        App::desireAutch();
+        App::desireRight(can_use(Module::MOD_ABON));
 
         $model = new AbonModel();
 
@@ -1558,9 +1562,520 @@ class AbonController extends AppBaseController {
         }
 
     }
+    
+    
+    /**
+     * Проверка ввода user_id, abon_id. Передать нужно одно из полей.
+     * Сперва проверяется abon_id.
+     * Если данные введены верно, то возвращается массив данных пользовыателя.
+     * 
+     * return [
+     *      user -- запись пользователя
+     *      abon[список записей абонентов]
+     *      error -- строка, лог ошибки
+     * ]
+     * 
+     * @param int|null $abon_id
+     * @param int|null $user_id
+     * @return array
+     */
+    public static function new_check_abon(int|null $abon_id = 0, int|null $user_id = 0): array {
+        $model = new AbonModel();
+        
+        if (!empty($abon_id)) {
+            if (!$model->validate_id_abon($abon_id)) {
+                return ['error'=>"abon_id [{$abon_id}] no valid"];
+            }
+            $user_id = $model->get_user_id_by_abon_id($abon_id);
+        }
+        
+        if (!$model->validate_id_user($user_id)) {
+            return ['error'=>"user_id [{$user_id}] no valid"];
+        }
+        
+        return [
+            User::TABLE => $model->get_user($user_id),
+            Abon::TABLE => $model->get_abons_by_uid($user_id),
+        ];
+    }
+    
 
+
+    /**
+     * Фаза 3: Создание пользователя, абонента и подключение услуги
+     * 
+     * Обрабатывает данные из POST-формы и выполняет:
+     * 1. Создание пользователя (если не существует)
+     * 2. Создание абонента (если не существует)
+     * 3. Работу с DHCP:
+     *    - делает выбранную запись статической
+     *    - добавляет IP в адрес-лист ABON
+     * 4. Создание записи PA (prices_apply)
+     * 5. Пересчёт остатков
+     * 6. Редирект на страницу абонента
+     * 
+     * Все необходимые данные берутся из $_POST.
+     * 
+     * @throws \Exception При критической ошибке (редирект с сообщением)
+     */
+    private function new_3(): void
+    {
+        $model = new AbonModel();
+        $tpModel = new TpModel();
+
+        // Получаем данные из POST
+        $userData = get_request_param(User::TABLE, []);
+        $abonData = get_request_param(Abon::TABLE, []);
+        $paData   = get_request_param(PA::TABLE, []);
+        $dhcpId   = get_request_param('dhcp_this_id', null);
+        $tp_id    = (int)get_request_param('tp_id', 0);
+
+        $user_id = (int)($userData[User::F_ID] ?? 0);
+        $abon_id = (int)($abonData[Abon::F_ID] ?? 0);
+        $priceId = (int)($paData[PA::F_PRICE_ID] ?? 0);
+
+        // Проверяем обязательные данные
+        if (empty($user_id) || empty($abon_id) || empty($tp_id)) {
+            MsgQueue::msg(MsgType::ERROR, __('Missing required data: user_id, abon_id or tp_id | Отсутствуют обязательные данные: user_id, abon_id или tp_id | Відсутні обов\'язкові дані: user_id, abon_id або tp_id'));
+            redirect(Abon::URI_NEW);
+        }
+
+        if (empty($priceId)) {
+            MsgQueue::msg(MsgType::ERROR, __('Price not selected | Прайс не выбран | Прайс не обрано'));
+            redirect(Abon::URI_NEW);
+        }
+
+        // Получаем ТП
+        $tp = $tpModel->get_tp($tp_id);
+        if (empty($tp)) {
+            MsgQueue::msg(MsgType::ERROR, __('Technical platform not found | Техплощадка не найдена | Техмайданчик не знайдено'));
+            redirect(Abon::URI_NEW);
+        }
+
+        // Проверяем существование пользователя
+        $userExists = $model->validate_id_user($user_id);
+
+        // Проверяем существование абонента
+        $abonExists = $model->validate_id_abon($abon_id);
+
+        // Если абонент существует, проверяем что он принадлежит пользователю
+        if ($abonExists) {
+            $existingAbon = $model->get_abon($abon_id);
+            if ($existingAbon[Abon::F_USER_ID] != $user_id) {
+                MsgQueue::msg(MsgType::ERROR, __('Subscriber does not belong to this user | Абонент не принадлежит этому пользователю | Абонент не належить цьому користувачеві'));
+                redirect();
+            }
+        }
+
+        // ============================================================
+        // 1. СОЗДАНИЕ ПОЛЬЗОВАТЕЛЯ (только если не существует)
+        // ============================================================
+        if (!$userExists) {
+
+            // Заполняем недостающие поля
+            $newUser = [
+                User::F_ID => $user_id,
+                User::F_LOGIN => (string)$user_id,
+                User::F_PASS_HASH => Model::get_hash_pass($userData[User::F_PHONE_MAIN] ?? (string)$user_id),
+                User::F_NAME_SHORT => !empty($userData[User::F_NAME_SHORT]) ? $userData[User::F_NAME_SHORT] : (string)$user_id,
+                User::F_NAME_FULL => !empty($userData[User::F_NAME_FULL]) ? $userData[User::F_NAME_FULL] : (string)$user_id,
+                User::F_PHONE_MAIN => $userData[User::F_PHONE_MAIN] ?? '',
+                User::F_EMAIL_MAIN => $userData[User::F_EMAIL_MAIN] ?? '',
+                User::F_SMS_DO_SEND => 1,
+                User::F_CREATION_UID => App::get_user_id(),
+                User::F_CREATION_DATE => time(),
+                User::F_MODIFIED_UID => App::get_user_id(),
+                User::F_MODIFIED_DATE => time(),
+            ];
+
+            // Вставляем пользователя
+            $inserted = $model->insert_row(User::TABLE, $newUser);
+            if (!$inserted) {
+                MsgQueue::msg(MsgType::ERROR, __('Failed to create user | Ошибка создания пользователя | Помилка створення користувача'));
+                MsgQueue::msg(MsgType::ERROR, $model->errorInfo());
+                redirect();
+            }
+
+            MsgQueue::msg(MsgType::SUCCESS, __('User created | Пользователь создан | Користувача створено') . " [ID: {$user_id}]");
+        }
+
+        // ============================================================
+        // 2. СОЗДАНИЕ АБОНЕНТА (только если не существует)
+        // ============================================================
+        if (!$abonExists) {
+
+            // Заполняем недостающие поля
+            $newAbon = [
+                Abon::F_ID => $abon_id,
+                Abon::F_ID_HASH => AbonController::make_id_hash($abon_id),
+                Abon::F_USER_ID => $user_id,
+                Abon::F_ADDRESS => $abonData[Abon::F_ADDRESS] ?? '',
+                Abon::F_COORD_GMAP => $abonData[Abon::F_COORD_GMAP] ?? '',
+                Abon::F_COMMENTS => $abonData[Abon::F_COMMENTS] ?? '',
+                Abon::F_IS_PAYER => 1,
+                Abon::F_DATE_JOIN => time(),
+                Abon::F_DUTY_MAX_WARN => 3,
+                Abon::F_DUTY_MAX_OFF => -30,
+                Abon::F_DUTY_AUTO_OFF => 0,
+                Abon::F_DUTY_WAIT_DAYS => 0,
+                Abon::F_CREATION_UID => App::get_user_id(),
+                Abon::F_CREATION_DATE => time(),
+                Abon::F_MODIFIED_UID => App::get_user_id(),
+                Abon::F_MODIFIED_DATE => time(),
+            ];
+
+            // Вставляем абонента
+            $inserted = $model->insert_row(Abon::TABLE, $newAbon);
+            if (!$inserted) {
+                MsgQueue::msg(MsgType::ERROR, __('Failed to create subscriber | Ошибка создания абонента | Помилка створення абонента'));
+                MsgQueue::msg(MsgType::ERROR, $model->errorInfo());
+                redirect();
+            }
+
+            MsgQueue::msg(MsgType::SUCCESS, __('Subscriber created | Абонент создан | Абонента створено') . " [ID: {$abon_id}]");
+        }
+
+        // ============================================================
+        // 3. РАБОТА С DHCP (если выбран ID из leases)
+        // ============================================================
+        $dhcpIp = '';
+        $dhcpMac = '';
+        $dhcpHostname = '';
+
+        if (!empty($dhcpId)) {
+            try {
+                $device = new MikrotikDevice(tp: $tp);
+
+                // Получаем информацию о DHCP-записи
+                $dhcpLease = $device->get_dhcp_lease_item($dhcpId);
+
+                if (!empty($dhcpLease)) {
+                    $dhcpIp = $dhcpLease[Mik::F_DHCP_LEASE_ADDRESS] ?? '';
+                    $dhcpMac = $dhcpLease[Mik::F_DHCP_LEASE_MAC] ?? '';
+                    $dhcpHostname = $dhcpLease[Mik::F_DHCP_LEASE_HOSTNAME] ?? '';
+
+                    // 4a. Делаем DHCP-запись статической
+                    if ($device->set_dhcp_lease_static($dhcpId, clear_cache: true)) {
+                        MsgQueue::msg(MsgType::SUCCESS, __('DHCP lease made static | DHCP-запись сделана статической | DHCP-запис зроблена статичною') . " [{$dhcpId}]");
+                    } else {
+                        MsgQueue::msg(MsgType::WARNING, __('Failed to make DHCP lease static | Не удалось сделать DHCP-запись статической | Не вдалося зробити DHCP-запис статичною'));
+                        MsgQueue::msg(MsgType::WARNING, implode("\n", MikrotikDevice::get_messages()));
+                    }
+
+                    // 4b. Добавляем IP в адрес-лист ABON
+                    if (!empty($dhcpIp) && validate_ip($dhcpIp)) {
+                        
+                        $netName = !empty($paData[PA::F_NET_NAME]) 
+                            ? $paData[PA::F_NET_NAME] 
+                            : ($dhcpHostname ?: '');
+                        
+                        $comment = ($netName ?: '');
+
+                        if (!str_starts_with($netName, "{$abon_id} ")) { $netName = "{$abon_id} " . $netName; }
+                        if (!str_starts_with($comment, "{$abon_id} ")) { $comment = "{$abon_id} " . $comment; }
+                        
+
+                        $device->add_address_list_item(
+                            list: MikrotikDevice::LIST_ABON,
+                            ip: $dhcpIp,
+                            ena: true,
+                            descr: $comment
+                        );
+
+                        MsgQueue::msg(MsgType::SUCCESS, __('IP added to ABON address list | IP добавлен в адрес-лист ABON | IP додано до адрес-листа ABON') . ": {$dhcpIp} ({$comment})");
+                    }
+
+                } else {
+                    MsgQueue::msg(MsgType::WARNING, __('DHCP lease not found | DHCP-запись не найдена | DHCP-запис не знайдено') . " [{$dhcpId}]");
+                }
+
+            } catch (\Exception $e) {
+                MsgQueue::msg(MsgType::WARNING, __('Error working with MikroTik | Ошибка работы с MikroTik | Помилка роботи з MikroTik'));
+                MsgQueue::msg(MsgType::WARNING, $e->getMessage());
+            }
+        }
+
+        // ============================================================
+        // 5. СОЗДАНИЕ PA (prices_apply)
+        // ============================================================
+
+        // Вычисляем IP, маску и шлюз
+        $netIp = !empty($paData[PA::F_NET_IP]) ? $paData[PA::F_NET_IP] : $dhcpIp;
+
+        // Если IP есть, вычисляем маску и шлюз
+        $netMask = App::get_config('ip_def_mask');
+        $netGateway = '';
+
+        if (!empty($netIp) && validate_ip($netIp)) {
+            $ipParts = explode('.', $netIp);
+            if (count($ipParts) === 4) {
+                $ipParts[3] = App::get_config('ip_def_gate');
+                $netGateway = implode('.', $ipParts);
+            }
+        }
+
+        // Формируем net_name
+        $netName = !empty($paData[PA::F_NET_NAME]) 
+            ? $paData[PA::F_NET_NAME] 
+            : ($dhcpHostname ? "{$abon_id} {$dhcpHostname}" : (string)$abon_id);
+
+        // Собираем данные для PA
+        $newPa = [
+            PA::F_ABON_ID => $abon_id,
+            PA::F_PRICE_ID => $priceId,
+            PA::F_DATE_START => time(),
+            PA::F_DATE_END => null,
+            PA::F_CLOSED => 0,
+            PA::F_NET_NAME => $netName,
+            PA::F_NET_IP_SERVICE => (int)($paData[PA::F_NET_IP_SERVICE] ?? 0),
+            PA::F_NET_IP => $netIp,
+            PA::F_NET_MASK => $netMask,
+            PA::F_NET_GATEWAY => $netGateway,
+            PA::F_NET_DNS1 => App::get_config('ip_def_dns1'),
+            PA::F_NET_DNS2 => App::get_config('ip_def_dns2'),
+            PA::F_NET_MAC => $dhcpMac,
+            PA::F_TP_ID => $tp_id,
+            PA::F_COORD_GMAP => $abonData[Abon::F_COORD_GMAP] ?? '',
+            PA::F_CREATION_UID => App::get_user_id(),
+            PA::F_CREATION_DATE => time(),
+            PA::F_MODIFIED_UID => App::get_user_id(),
+            PA::F_MODIFIED_DATE => time(),
+        ];
+
+        // Вставляем PA
+        $paId = $model->insert_row(PA::TABLE, $newPa);
+        if (!$paId) {
+            MsgQueue::msg(MsgType::ERROR, __('Failed to create price apply record | Ошибка создания прайсового фрагмента | Помилка створення прайсового фрагмента'));
+            MsgQueue::msg(MsgType::ERROR, $model->errorInfo());
+            redirect();
+        }
+
+        MsgQueue::msg(MsgType::SUCCESS, __('Price apply record created | Прайсовый фрагмент создан | Прайсовий фрагмент створено') . " [ID: {$paId}]");
+
+        // ============================================================
+        // 6. ПЕРЕСЧЁТ ОСТАТКОВ
+        // ============================================================
+        if ($model->recalc_abon($abon_id, true)) {
+            MsgQueue::msg(MsgType::SUCCESS, __('Balances recalculated | Остатки пересчитаны | Залишки перераховано'));
+        } else {
+            MsgQueue::msg(MsgType::ERROR, __('Balance recalculation error | Ошибка пересчёта остатков | Помилка перерахунку залишків'));
+        }
+
+        // ============================================================
+        // 7. ПЕРЕХОД НА СТРАНИЦУ АБОНЕНТА
+        // ============================================================
+        MsgQueue::msg(MsgType::SUCCESS, __('Service successfully connected | Услуга успешно подключена | Послугу успішно підключено'));
+        redirect(Abon::URI_VIEW . '/' . $abon_id);
+
+    }
 
 
     
+    /**
+     * Фаза 1: Выбор пользователя/абонента и технической площадки
+     * 
+     * Отображает форму для ввода user_id/abon_id и список доступных ТП.
+     * На этом шаге пользователь может:
+     * - ввести ID существующего пользователя/абонента
+     * - оставить поля пустыми (будут созданы новые)
+     * - нажать "Проверить" для получения списка абонентов пользователя
+     * - выбрать ТП для подключения услуги
+     *
+     * @param int $user_id ID пользователя (отображается в поле ввода)
+     * @param int $abon_id ID абонента (отображается в поле ввода или select)
+     * @param int $cmd_check_abon Флаг проверки: 1 — после нажатия "Проверить"
+     * @param int $tp_id ID технической площадки (сохраняет состояние)
+     * @param array $checked_abon Результат проверки: [User::TABLE => [...], Abon::TABLE => [...]]
+     */
+    private function new_1(int $user_id, int $abon_id, int $cmd_check_abon, int $tp_id, array $checked_abon): void
+    {
+        $model = new TpModel();
+        $tp_list = $model->get_tp_list(status: 1);
+
+        View::setMeta(title: __('Выбор абонента и техплощадки для подключения новой услуги'));
+
+//            debug([
+//                'user_id' => $user_id,
+//                'abon_id' => $abon_id,
+//                'cmd_check_abon' => $cmd_check_abon,
+//                'tp_id' => $tp_id,
+//                'checked_abon' => $checked_abon,
+//            ], 'данные для вида');
+
+        $this->setVariables([
+            'user_id'        => $user_id,
+            'abon_id'        => $abon_id,
+            'cmd_check_abon' => $cmd_check_abon,
+            'tp_id'          => $tp_id,
+            'checked_abon'   => $checked_abon,
+            'tp_list'        => $tp_list,
+                ]);
+        
+    }
+    
+    
+    
+    /**
+     * Фаза 2: Выбор услуги для абонента на выбранной ТП
+     * 
+     * Отображает форму с данными пользователя и абонента, а также:
+     * - список доступных прайсов (услуг)
+     * - опцию "IP услуга"
+     * - список активных DHCP-записей (leases) для выбора устройства
+     * 
+     * Если пользователь или абонент не существуют (ID = 0), создаются новые ID.
+     *
+     * @param int $user_id ID пользователя (0 — будет создан новый)
+     * @param int $abon_id ID абонента (0 — будет создан новый)
+     * @param int $tp_id ID технической площадки
+     * @throws \Exception Если ТП не валидна или абонент не принадлежит пользователю
+     */
+    private function new_2(int $user_id, int $abon_id, int $tp_id): void
+    {
+        $model = new TpModel();
+        
+        // Проверка валидности ТП
+        if (!$model->validate_id_tp($tp_id)) {
+            throw new \Exception('Invalid id TP['.$tp_id.']');
+        }
+
+        $tp = $model->get_tp($tp_id);
+
+        /**
+         * Подготавливает данные пользователя и абонента для подключения услуги
+         */
+
+        // === ОПРЕДЕЛЯЕМ ПОЛЬЗОВАТЕЛЯ ===
+        if (empty($user_id) || !$model->validate_id_user($user_id)) {
+            //
+            //  Новый пользователь → новый абонент с ТАКИМ ЖЕ ID
+            //
+            $user_id = $model->get_free_id($tp);
+            $user = [
+                User::F_ID => $user_id,
+                // остальные поля будут заполнены при сохранении
+            ];
+
+            // Абонент создаётся с ТЕМ ЖЕ ID, что и пользователь
+            $abon_id = $user_id;
+            $abon = [
+                Abon::F_ID => $abon_id,
+                Abon::F_USER_ID => $user_id,
+                // остальные поля будут заполнены при сохранении
+            ];
+
+        } else {
+            //
+            //  Существующий пользователь
+            //
+            $user = $model->get_user($user_id);
+
+            // === ОПРЕДЕЛЯЕМ АБОНЕНТА ===
+            if (empty($abon_id) || !$model->validate_id_abon($abon_id)) {
+                // Новый абонент для существующего пользователя → уникальный ID
+                $abon_id = $model->get_free_id($tp);
+                $abon = [
+                    Abon::F_ID => $abon_id,
+                    Abon::F_USER_ID => $user_id,
+                    // остальные поля будут заполнены при сохранении
+                ];
+            } else {
+                // Существующий абонент
+                $abon = $model->get_abon($abon_id);
+
+                // Проверяем, что абонент принадлежит пользователю
+                if ($abon[Abon::F_USER_ID] != $user_id) {
+                    throw new \Exception('Subscriber does not belong to this user | Абонент не принадлежит этому пользователю | Абонент не належить цьому користувачеві');
+                }
+            }
+        }
+
+        $prices = $model->get_prices($tp[TP::F_ID]);
+
+        $leases = [];
+        
+        if ($tp[TP::F_IS_MANAGED]) {
+            try {
+                $dev = new MikrotikDevice(tp: $tp);
+                $leases = $dev->get_dhcp_leases_dynamic();
+            } catch (\Exception $exc) {
+                MsgQueue::msg(MsgType::ERROR, $exc->getTraceAsString());
+                MsgQueue::msg(MsgType::INFO, __('Error in receiving data from the technical site | Ошибка получения данных из техплощадки | Помилка отримання даних із техмайданчика'));
+                MsgQueue::msg(MsgType::INFO, __('We consider the technical site as unmanaged | Рассматриваем техплощадку как не управляемую | Розглядаємо техмайданчик як не керований'));
+                $tp[TP::F_IS_MANAGED] = 0;
+                // Продолжаем без DHCP-записей
+                $dev = null;
+                $leases = [];
+            }
+        }
+
+        $pa = [
+            PA::F_NET_IP_SERVICE => $tp[TP::F_IS_MANAGED],
+        ];
+
+
+        View::setMeta(title: __('Выбор и регистрация услуги для абонента'));
+
+//            debug([
+//                '$user' => $user,
+//                '$abon' => $abon,
+//                '$tp' => $tp,
+////                '$prices' => $prices,
+//                '$leases' => $leases,
+//            ], 'данные для вида');
+
+        $this->setVariables([
+            'tp_id'     => $tp_id,  // Выбранная техплощадка на которой регистрируется новый абонет или услуга
+            'user'      => $user,   // запись данных пользователя
+            'abon'      => $abon,   // запись данных абонента
+            'tp'        => $tp,     // техническая площадка на которой подключается услуга
+            'prices'    => $prices, // список услуг для подключения
+            'pa'        => $pa,     // Запись price_apply для подключаемой услуги
+            'leases'    => $leases, // список выданных динамических dhcp записей из техплощадки
+        ]);           
+    }
+    
+
+
+    public function newAction(): void
+    {
+        App::desireAutch();
+        App::desireRight(can_add(Module::MOD_ABON));
+
+        $abon_id = (int)get_request_param('abon_id', 0);
+        $user_id = (int)get_request_param('user_id', 0);
+        $cmd_check_abon = (int)get_request_param('cmd_check_abon', 0);
+        $cmd_create = (int)get_request_param('cmd_create', 0);
+        $tp_id = (int)get_request_param('tp_id', 0);
+        $checked_abon = [];
+
+        // Обработка проверки пользователя/абонента
+        if ($cmd_check_abon) {
+            if ($abon_id == 0 && $user_id == 0) {
+                MsgQueue::msg(MsgType::ERROR, __('You need to enter the user id or subscriber id | Нужно вписать id пользователя или id абонента | Потрібно вписати id користувача або id абонента'));
+            } else {
+                $checked_abon = self::new_check_abon($abon_id, $user_id);
+                if (isset($checked_abon['error'])) {
+                    MsgQueue::msg(MsgType::ERROR, $checked_abon['error']);
+                    $checked_abon = [];
+                }
+                if (!empty($checked_abon[User::TABLE][User::F_ID])) {
+                    $user_id = $checked_abon[User::TABLE][User::F_ID];
+                }
+            }
+        }
+
+        // Выбор фазы
+        if ($cmd_create) {
+            // Фаза 3: Создание данных (ID берутся из POST)
+            $this->new_3();
+        } else if (!empty($tp_id) && (new TpModel())->validate_id_tp($tp_id)) {
+            // Фаза 2: Выбор услуги на ТП
+            $this->new_2($user_id, $abon_id, $tp_id);
+        } else {
+            // Фаза 1: Выбор пользователя/абонента и ТП
+            $this->new_1($user_id, $abon_id, $cmd_check_abon, $tp_id, $checked_abon);
+        }
+    }
 
 }

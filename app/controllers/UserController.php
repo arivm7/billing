@@ -448,7 +448,7 @@ class UserController extends AppBaseController {
             )
         {
             $user = $model->get_user(intval($this->route[F_ALIAS]));
-            $abon_list = $model->get_abons($user[User::F_ID]);
+            $abon_list = $model->get_abons_by_uid($user[User::F_ID]);
             $abon_list_addresses = array_column($abon_list, Abon::F_ADDRESS, Abon::F_ID);
             View::setMeta(__('Editing a user card | Редактирование карточки пользователя | Редагування картки користувача'));
             $this->setVariables([

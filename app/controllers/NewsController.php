@@ -249,19 +249,19 @@ class NewsController extends AppBaseController {
             if (isset($news_rec[News::F_ID])) {
                 // обновление
                 $model->update_row_by_id(table: News::TABLE, field_id: News::F_ID, row: $news_rec);
-                $model->add_success_info(__('Исправления успешно внесены'));
+                $model->msgSuccess(__('Исправления успешно внесены'));
                 $model->successToSession();
                 redirect("/news/edit?".News::F_GET_ID.'='.$news_rec[News::F_ID]);
             } else {
                 // новая новость
                 $news_id = $model->insert_row(table: News::TABLE, row: $news_rec);
-                $model->add_success_info(__('Новая запись %s успешно добавлена', $news_id));
+                $model->msgSuccess(__('Новая запись %s успешно добавлена', $news_id));
                 $model->successToSession();
                 redirect("/news/edit?".News::F_GET_ID.'='.$news_id);
             }
 
         } else {
-            $model->add_error_info(__('Нет данных'));
+            $model->msgError(__('Нет данных'));
             $model->errorsToSession();
         }
         redirect();

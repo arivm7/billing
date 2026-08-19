@@ -21,6 +21,7 @@ use billing\core\App;
 use billing\core\MsgQueue;
 use billing\core\MsgType;
 use billing\core\MikrotikDevice;
+use billing\core\base\Model;
 use config\Icons;
 use config\Mik;
 use config\tables\Abon;
@@ -163,12 +164,12 @@ class AbonModel extends UserModel {
                         . "SET `".PA::F_COST_VALUE."`='{$cost_value}',`".PA::F_COST_DATE."`={$cost_date} "
                         . "WHERE `".PA::F_ID."`={$row[PA::F_ID]}";
                 if (!$model->execute($sql)) {
-                    $this->errors[] = __('Error updating price list price | Ошибка обновления стоимости прайсового начисления | Помилка поновлення вартості прайсового нарахування') . " [{$sql}]";
+                    Model::msgError(__('Error updating price list price | Ошибка обновления стоимости прайсового начисления | Помилка поновлення вартості прайсового нарахування') . " [{$sql}]");
                     $ret = false;
                 }
             }
         } else {
-            $this->errors[] = __('Error in selecting price fragments, or price fragments are not attached to abon_id | Ошибка выборки прайсовых фрагментов, или прайсовые фрагменты не прикреплены для abon_id | Помилка вибірки прайсових фрагментів, або прайсові фрагменти, не прикріплені для abon_id') . " [{$recalc_abon_id}]";
+            Model::msgError(__('Error in selecting price fragments, or price fragments are not attached to abon_id | Ошибка выборки прайсовых фрагментов, или прайсовые фрагменты не прикреплены для abon_id | Помилка вибірки прайсових фрагментів, або прайсові фрагменти, не прикріплені для abon_id') . " [{$recalc_abon_id}]");
             $ret = false;
         }
         return $ret;
@@ -211,7 +212,7 @@ class AbonModel extends UserModel {
                 ";
 
         if (!$this->execute($sql)) {
-            $this->errors[] = __('Error setting fields for active price fragments | Ошибка установки полей для активных прайсовых фрагментов | Помилка встановлення полів для активних прайсових фрагментів') . ' (`PPDA_value` и `PPMA_value`)';
+            Model::msgError(__('Error setting fields for active price fragments | Ошибка установки полей для активных прайсовых фрагментов | Помилка встановлення полів для активних прайсових фрагментів') . ' (`PPDA_value` и `PPMA_value`)');
             $ret = false;
         }
 
@@ -237,7 +238,7 @@ class AbonModel extends UserModel {
                 ";
 
         if (!$this->execute($sql)) {
-            $this->errors[] = __('Error resetting fields for closed price fragments | Ошибка обнуления полей для закрытых прайсовых фрагментов | Помилка обнулення полів для закритих прайсових фрагментів') . ' (`PPDA_value`, `PPMA_value`)';
+            Model::msgError(__('Error resetting fields for closed price fragments | Ошибка обнуления полей для закрытых прайсовых фрагментов | Помилка обнулення полів для закритих прайсових фрагментів') . ' (`PPDA_value`, `PPMA_value`)');
             $ret = false;
         }
         return $ret;
@@ -260,7 +261,7 @@ class AbonModel extends UserModel {
         if  (
                 ($abon_id === 0 ) /* AbonRest::ALIAS_FOR_ALL => 0 для int совместимости */
                 ||
-                $this->validate_id(Abon::TABLE, $abon_id, Abon::F_ID)
+                $this->validate_id_abon($abon_id)
             ) 
         {
 
@@ -301,7 +302,7 @@ class AbonModel extends UserModel {
             }
             
         } else {
-            if ($msg_info ) { MsgQueue::msg(MsgType::ERROR, __("RECALC | RECALC | RECALCT") . ': ' . __("No such subscriber | Нет такого абонента | Немає такого абонента") . " [".$abon_id."]"); }
+            if ($msg_info ) { MsgQueue::msg(MsgType::ERROR, __("RECALC | RECALC | RECALC") . ': ' . __("No such subscriber | Нет такого абонента | Немає такого абонента") . " [".$abon_id."]"); }
             $result = false;
         }
         return $result;
@@ -924,12 +925,6 @@ class AbonModel extends UserModel {
 
 
 
-    function get_abons_by_uid(int $user_id): array {
-        return $this->get_rows_by_field(table: Abon::TABLE, field_name: Abon::F_USER_ID, field_value: $user_id, order_by: Abon::F_DATE_JOIN . ' DESC');
-    }
-
-
-
     function get_sql_payments(
             int      $abon_id,
             int|null $pay_type = null,
@@ -1442,25 +1437,7 @@ class AbonModel extends UserModel {
 
 
 
-    /**
-     * Возвращает запись-массив параметров Абонента.
-     * @param int $id
-     * @return array
-     */
-    public function get_abon(int $id): array {
-        if ($id === 0) {
-            return $this->get_abon_0();
-        }
-        if ($this->validate_id_abon($id)) {
-            return $this->get_row_by_id(Abon::TABLE, $id, Abon::F_ID);
-        } else {
-            throw new \Exception("get_abon($id): " . __('ID is not correct | ID не верен | ID не вірний'));
-        }
-    }
-
-
-
-    public function get_abon_by_hash(string $hash): array {
+    public function get_abon_by_hash(string $hash): array|null {
         return $this->get_row_by_id(table_name: Abon::TABLE, field_id: Abon::F_ID_HASH, id_value: $hash);
     }
 
@@ -2354,16 +2331,4 @@ class AbonModel extends UserModel {
 
 
     
-    function validate_id_abon(?int $abon_id): bool {
-        if (empty($abon_id)) { return false; }
-        return $this->validate_id(Abon::TABLE, $abon_id, Abon::F_ID);
-    }
-
-    
-    
-    function validate_id_invoice(?int $id): bool {
-        if (empty($id)) { return false; }
-        return $this->validate_id(Invoice::TABLE, $id, Invoice::F_ID);
-    }
-
 }

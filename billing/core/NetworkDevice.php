@@ -24,6 +24,8 @@ namespace billing\core;
 use billing\core\base\Model;
 use config\tables\TP;
 use Exception;
+use billing\core\MsgQueue;
+use billing\core\MsgType;
 
 require_once DIR_LIBS . '/functions.php';
 
@@ -65,7 +67,7 @@ abstract class NetworkDevice {
                 if (empty($tp[TP::F_MIK_IP]) || !validate_ip($tp[TP::F_MIK_IP])) {
                     throw new Exception('NetworkDevice::__construct -- ' . __('Не верный ip доступа к техплощадке'));
                 }
-                if (empty($tp[TP::F_MIK_PORT] && empty($tp[TP::F_MIK_PORT_SSL]))) {
+                if (empty($tp[TP::F_MIK_PORT]) && empty($tp[TP::F_MIK_PORT_SSL])) {
                     throw new Exception('NetworkDevice::__construct -- ' . __('Не верный порт доступа к техплощадке'));
                 }
                 if (empty($tp[TP::F_MIK_LOGIN]) || empty($tp[TP::F_MIK_PASSWD])) {
