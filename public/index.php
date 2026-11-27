@@ -117,7 +117,7 @@ $tp_ip_list = array_column(
         'ip');
 $ALWAYS_ALLOWED_SUBNETS = array_merge($ALWAYS_ALLOWED_SUBNETS, $tp_ip_list);
 foreach ($ALWAYS_ALLOWED_SUBNETS as $cidr) {
-    if (ip_in_range(ip: $remoteAddress, cidr: $cidr)) {
+    if (ip_in_cidr(ip: $remoteAddress, cidr: $cidr)) {
         $TRUSTED_SUBNET_ADDRESS = true; // доверенный
         break;
     }
@@ -138,7 +138,7 @@ if  (!$TRUSTED_SUBNET_ADDRESS) {
     $ALLOWED_ADDRESS = false;
 
     foreach ($ONLY_THIS_ADDRESSES as $cidr) {
-        if (ip_in_range(ip: $remoteAddress, cidr: $cidr)) {
+        if (ip_in_cidr(ip: $remoteAddress, cidr: $cidr)) {
             $ALLOWED_ADDRESS = true;
             break;
         }
@@ -160,7 +160,7 @@ if  (!$TRUSTED_SUBNET_ADDRESS) {
      */
 
     foreach ($DENIED_FOREVER_ADDRESSES as $cidr) {
-        if (ip_in_range(ip: $remoteAddress, cidr: $cidr)) {
+        if (ip_in_cidr(ip: $remoteAddress, cidr: $cidr)) {
             $DENIED_ADDRESS = true;
             break;
         }

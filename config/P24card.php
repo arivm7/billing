@@ -169,7 +169,11 @@ class P24card
         $digit_off = "/[^0-9\,\.\-]*/";
 
         // Очищает входной текст от кавычек и лишних пробелов
-        $text_raw = htmlentities(str_replace("  ", " ", (str_replace($char_off, '', trim($text_raw)))), ENT_QUOTES);
+        // было:
+        // $text_raw = htmlentities(str_replace("  ", " ", (str_replace($char_off, '', trim($text_raw)))), ENT_QUOTES);
+        // $text_raw = str_replace("  ", " ", trim($text_raw));
+        $text_raw = str_replace("  ", " ", (str_replace($char_off, '', trim($text_raw))));
+        
         // Разбивает текст на строки
         $lines = preg_split("/[\n]/", $text_raw);
         $transactions = [];

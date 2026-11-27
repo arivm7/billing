@@ -13,8 +13,8 @@
 
 namespace app\models;
 
-use AbonStatus;
-use AbonStatusTitle;
+use BillAbonStatus;
+use BillAbonStatusTitle;
 use app\controllers\PaController;
 use billing\core\Api;
 use billing\core\App;
@@ -22,6 +22,7 @@ use billing\core\MsgQueue;
 use billing\core\MsgType;
 use billing\core\MikrotikDevice;
 use billing\core\base\Model;
+use billing\core\base\Controller;
 use config\Icons;
 use config\Mik;
 use config\tables\Abon;
@@ -31,6 +32,7 @@ use config\tables\Pay;
 use config\tables\Ppp;
 use config\tables\Price;
 use config\tables\TSUserTp;
+use config\tables\Module;
 use MikAbonStatus;
 use PAStatus;
 use config\SessionFields;
@@ -155,7 +157,7 @@ class AbonModel extends UserModel {
                 // дата обновления стоимости ПФ
                 $cost_date = time();
                 // считаем стоимость ПФ
-                $cost_value = self::get_price_apply_cost($row);
+                $cost_value = self::get_pa_cost($row);
                 // if ($recalc_abon_id > 0) {
                 //     if ($msg_info) { MsgQueue::msg(MsgType::INFO_AUTO, "price_apply_id: {$row[PA::F_ID]}: {$cost_value}"); }
                 // }
@@ -427,9 +429,9 @@ class AbonModel extends UserModel {
      * @param int $today
      * @return float
      */
-    public static function get_price_apply_cost_2023(array $price_apply, int $today=NA): float { //2023
+    public static function get_pa_cost_2023(array $price_apply, int $today=NA): float { //2023
         if($today == NA) { $today = TODAY(); } else { $today = get_date($today); }
-        $pa_monthly_parts = self::get_price_apply_cost_per_montch($price_apply, $today);
+        $pa_monthly_parts = self::get_pa_cost_per_montch($price_apply, $today);
         $cost = 0;
         foreach ($pa_monthly_parts as $part) {
             $cost += $part['cost'];
@@ -447,11 +449,11 @@ class AbonModel extends UserModel {
      * @param array $prices_apply_all -- список всех прайсовых фрагментов абонента.
      * @return float -- сумма стоимости прайсовых фрагментов.
      */
-    public static function get_prices_apply_cost_sum(array $prices_apply_all, int $today=NA): float {
+    public static function get_pa_cost_sum(array $prices_apply_all, int $today=NA): float {
         if($today == NA) { $today = TODAY(); } else { $today = get_date($today); }
         $cost = 0;
         foreach ($prices_apply_all as $pa_one) {
-            $cost += self::get_price_apply_cost_2023($pa_one, $today);
+            $cost += self::get_pa_cost_2023($pa_one, $today);
         }
         return $cost;
     }
@@ -473,7 +475,7 @@ class AbonModel extends UserModel {
      * @param mixed $today -- дата, до которой делается рассчёт
      * @return float|int
      */
-    public static function get_price_apply_cost(array $price_apply, int $today=NA): float { //2022
+    public static function get_pa_cost(array $price_apply, int $today=NA): float { //2022
         if ($today == NA) { $today = TODAY(); }
         $today = get_date($today);
         $cost = 0.0;
@@ -568,7 +570,7 @@ class AbonModel extends UserModel {
      * @param int $today -- дата, считающаяся в расчётах "текущей"
      * @return array -- помесячная структура стоимости
      */
-    public static function get_price_apply_cost_per_montch(array $price_apply, int $today): array {
+    public static function get_pa_cost_per_montch(array $price_apply, int $today): array {
         $struct = array();
 
         $pa_age = get_price_apply_age($price_apply, $today);
@@ -615,7 +617,7 @@ class AbonModel extends UserModel {
                  */
                 $days_of_month = date("t", $price_apply[PA::F_DATE_START]);
                 $days_costed = date("j", $price_apply[PA::F_DATE_END]) - date("j", $price_apply[PA::F_DATE_START]) + 1;
-                $cost = self::get_price_apply_cost($price_apply, $today);
+                $cost = self::get_pa_cost($price_apply, $today);
                 $index++;
                 $struct[$index]['pa_id']    = $price_apply[PA::F_ID];
                 $struct[$index]['date']     = get_date($price_apply[PA::F_DATE_END]);
@@ -1091,19 +1093,19 @@ class AbonModel extends UserModel {
              */
             if ($abon_id == MikAbonStatus::ABON_0) {
 
-                self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::ABON_0;
+                self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::ABON_0;
 
             } elseif ($abon_id == MikAbonStatus::ABON_XZ) {
 
-                self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::NA;
+                self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::NA;
 
             } elseif ($abon_id == MikAbonStatus::ABON_SW) {
 
-                self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::SW;
+                self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::SW;
 
             } elseif (!$this->validate_id(Abon::TABLE, $abon_id)) {
 
-                self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::NA;
+                self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::NA;
 
             } else {
                 /**
@@ -1111,25 +1113,25 @@ class AbonModel extends UserModel {
                  */
                 if (!$this->is_payer($abon_id)) {
 
-                    self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::OFF;
+                    self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::OFF;
 
                 } else {
                     /**
                      * Если ППМА == 0, то посчитать количество дней и определить
                      * просто пауза или длинаая пауза
                      */
-                    $prices_apply_all = $this->get_prices_apply_by_abon($abon_id);
+                    $prices_apply_all = $this->get_pa_by_abon($abon_id);
                     $ppma = self::get_ppma($prices_apply_all);
                     if ($ppma == 0) {
                         $last = self::get_last_PA($abon_id, $prices_apply_all);
                         $pause_days = (TODAY() - $last['off_time']) / (60 * 60 * 24);
                         if ($pause_days > App::get_config('LONG_PAUSED_DAYS')) {
 
-                            self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::LONG_PAUSED;
+                            self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::LONG_PAUSED;
 
                         } else {
 
-                            self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::PAUSED;
+                            self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::PAUSED;
                         }
                     } else {
                         /**
@@ -1138,7 +1140,7 @@ class AbonModel extends UserModel {
                          * Если оплачсенных дней больше точки уведомления, то статус ОК
                          */
                         $ppda =  $ppma / days_of_month();
-                        $cost = self::get_prices_apply_cost_sum($prices_apply_all); // всего начислено за услуги
+                        $cost = self::get_pa_cost_sum($prices_apply_all); // всего начислено за услуги
                         $pays = self::get_payments_pay_sum($abon_id); // всего внесено (оплачено) на ЛС
                         $ball = $pays - $cost; // остаток на ЛС
                         $prepayed_days = $ball / $ppda; // предоплачено дней
@@ -1148,15 +1150,15 @@ class AbonModel extends UserModel {
                         // duty_max_warn Индекс int Количество оплаченных дней, при пересечении которых отправлять предупреждение абоненту об оплате
                         if ($prepayed_days < $a['duty_max_off']) {
 
-                            self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::WARN2;
+                            self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::WARN_OFF;
 
                         } elseif ($prepayed_days < $a['duty_max_warn']) {
 
-                            self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::WARN;
+                            self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::WARN_PAY;
 
                         } else {
 
-                            self::$CASHE_ABON_STATE_LIST[$abon_id] = AbonStatus::OK;
+                            self::$CASHE_ABON_STATE_LIST[$abon_id] = BillAbonStatus::OK;
 
                         }
                     }
@@ -1170,32 +1172,32 @@ class AbonModel extends UserModel {
 
     function get_abon_state_img(int $abon_id, string $title_prefix='', int $icon_width = Icons::ICON_WIDTH_DEF, int $icon_height = Icons::ICON_HEIGHT_DEF, $style = ""): string {
         switch ($this->get_abon_state($abon_id)) {
-            case AbonStatus::NA:
-                return paint(s: "<img src='". Icons::SRC_ABON_NA."' alt=[NA] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."[{$abon_id}] ". AbonStatusTitle::NA."") ;
+            case BillAbonStatus::NA:
+                return paint(s: "<img src='". Icons::SRC_ABON_NA."' alt=[NA] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."[{$abon_id}] ". BillAbonStatusTitle::NA."") ;
                 //break;
-            case AbonStatus::ABON_0:
-                return paint(s: "<img src='".Icons::SRC_ABON_0."' alt=[NA] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."".AbonStatusTitle::ABON_0."");
+            case BillAbonStatus::ABON_0:
+                return paint(s: "<img src='".Icons::SRC_ABON_0."' alt=[NA] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."".BillAbonStatusTitle::ABON_0."");
                 //break;
-            case AbonStatus::SW:
-                return paint(s: "<img src='".Icons::SRC_SW."' alt=[SW] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."".AbonStatusTitle::SW."") ;
+            case BillAbonStatus::SW:
+                return paint(s: "<img src='".Icons::SRC_SW."' alt=[SW] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."".BillAbonStatusTitle::SW."") ;
                 //break;
-            case AbonStatus::OFF:
-                return paint(s: "<img src='".Icons::SRC_ABON_OFF."' alt=[OFF] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."".AbonStatusTitle::OFF."") ;
+            case BillAbonStatus::OFF:
+                return paint(s: "<img src='".Icons::SRC_ABON_OFF."' alt=[OFF] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."".BillAbonStatusTitle::OFF."") ;
                 //break;
-            case AbonStatus::LONG_PAUSED:
-                return paint(s: "<img src='".Icons::SRC_ABON_LONG."' alt=[LONG] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."".AbonStatusTitle::LONG."") ;
+            case BillAbonStatus::LONG_PAUSED:
+                return paint(s: "<img src='".Icons::SRC_ABON_LONG."' alt=[LONG] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GRAY, title: $title_prefix."".BillAbonStatusTitle::LONG."") ;
                 //break;
-            case AbonStatus::PAUSED:
-                return paint(s: "<img src='".Icons::SRC_ABON_PAUSED."' alt=[PAUSE] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: ORANGE, title: $title_prefix."".AbonStatusTitle::PAUSED."") ;
+            case BillAbonStatus::PAUSED:
+                return paint(s: "<img src='".Icons::SRC_ABON_PAUSED."' alt=[PAUSE] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: ORANGE, title: $title_prefix."".BillAbonStatusTitle::PAUSED."") ;
                 //break;
-            case AbonStatus::WARN2:
-                return paint(s: "<img src='".Icons::SRC_ABON_WARN2."' alt=[WARN2] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: ORANGE, title: $title_prefix."".AbonStatusTitle::WARN2."") ;
+            case BillAbonStatus::WARN_OFF:
+                return paint(s: "<img src='".Icons::SRC_ABON_WARN2."' alt=[WARN2] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: ORANGE, title: $title_prefix."".BillAbonStatusTitle::WARN2."") ;
                 //break;
-            case AbonStatus::WARN:
-                return paint(s: "<img src='".Icons::SRC_ABON_WARN."' alt=[WARN] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GREEN, title: $title_prefix."".AbonStatusTitle::WARN."") ;
+            case BillAbonStatus::WARN_PAY:
+                return paint(s: "<img src='".Icons::SRC_ABON_WARN."' alt=[WARN] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GREEN, title: $title_prefix."".BillAbonStatusTitle::WARN."") ;
                 //break;
-            case AbonStatus::OK:
-                return paint(s: "<img src='".Icons::SRC_ABON_OK."' alt=[OFF] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GREEN, title: $title_prefix."".AbonStatusTitle::OK."") ;
+            case BillAbonStatus::OK:
+                return paint(s: "<img src='".Icons::SRC_ABON_OK."' alt=[OK] width={$icon_width} height={$icon_height} style=\"{$style}\" >", color: GREEN, title: $title_prefix."".BillAbonStatusTitle::OK."") ;
                 //break;
 
             default:
@@ -1309,7 +1311,7 @@ class AbonModel extends UserModel {
 //    }
 
 
-    function get_prices_apply_sum(int $abon_id): float {
+    function get_pa_sum(int $abon_id): float {
         $sql = "SELECT "
                 . "SUM(cost_value) AS cost_sum "
                 . "FROM prices_apply "
@@ -1333,9 +1335,21 @@ class AbonModel extends UserModel {
     }
 
 
-    function get_abon_rest(int $abon_id, ?int $today = null): array|null {
+    function get_abon_rest(int $abon_id, ?int $today = null, bool $on_error_null = true): array|null {
         $today ??= time();
         $rest = $this->get_row_by_id(AbonRest::TABLE, $abon_id, AbonRest::F_ABON_ID);
+
+        if (empty($rest) && (!$on_error_null)) { 
+            $rest = [
+                AbonRest::F_ABON_ID => $abon_id,
+                AbonRest::F_SUM_PAY => 0,
+                AbonRest::F_SUM_COST => 0,
+                AbonRest::F_SUM_PPMA => 0,
+                AbonRest::F_SUM_PPDA => 0,
+                AbonRest::F_MODIFIED => time(),
+           ];
+        }
+
         if ($rest) { 
             update_rest_fields($rest, $today);
             if ($rest[AbonRest::F_SUM_PP30A] == 0) {
@@ -1347,11 +1361,21 @@ class AbonModel extends UserModel {
         }
     }
 
+    
+    
+     /**
+      * Через TS_USER_TP
+      */
+     function is_ppp_my_owner(int $ppp_id, int|null $user_id = null): bool {
+         $ppp_list = $this->get_ppp_my_by_owner(user_id: $user_id);
+         $ppp = find_row_by_field_value($ppp_list, Ppp::F_ID, $ppp_id);
+         return !is_null($ppp);
+     }
 
     /**
      * Через Сотрудники - Предприятия - ППП
      */
-    function is_my_ppp(int $ppp_id, ?int $user_id = null): bool { 
+    function is_ppp_my_employee(int $ppp_id, ?int $user_id = null): bool { 
         $user_id ??= App::get_user_id();
         return 
             1 === $this->get_count_by_sql(
@@ -1364,84 +1388,207 @@ class AbonModel extends UserModel {
 
 
     /**
-     * Получение списка пунктов приёма платежей (ППП), связанных с указанным или текущим пользователем.
-     * @param int|null $active
-     * @param int|null $type_id
-     * @param int|null $abon_payments
-     * @param int|null $owner_id
-     * @param int|null $user_id
-     * @return array
+     * Возвращает пункты приёма платежей (ППП) предприятий, которые обслуживают
+     * техплощадки (ТП), связанные с пользователем.
+     *
+     * Цепочка: пользователь → его ТП (TSUserTp) → активные ТП → предприятия (Firm)
+     * → ППП этих предприятий. Все фильтры необязательны и объединяются через AND.
+     *
+     * @param int|null $active        Фильтр по Ppp::F_ACTIVE (0|1). null — без фильтра.
+     * @param int|null $type_id       Фильтр по Ppp::F_TYPE_ID. null — без фильтра.
+     * @param int|null $abon_payments Фильтр по Ppp::F_ABON_PAYMENTS (0|1). null — без фильтра.
+     * @param int|null $owner_id      Фильтр по Ppp::F_OWNER_ID. null — без фильтра.
+     * @param int|null $user_id       ID пользователя. null — текущий пользователь (App::get_user_id()).
+     *
+     * @return array<int, array<string, mixed>> Строки таблицы Ppp, отсортированные по F_TITLE.
+     *         Пустой массив, если пользователь не определён или у него нет активных ТП.
      */
-    function get_ppp_my(int|null $active = null, int|null $type_id = null, int|null $abon_payments = null, int|null $owner_id = null, int|null $user_id = null): array {
-        if (is_null($user_id)) { $user_id = App::get_user_id(); }
-        $sql = "SELECT 
-                * 
-                FROM 
-                `".Ppp::TABLE."` 
-                WHERE 
-                `".Ppp::F_FIRM_ID."` in 
-                (
-                    SELECT 
-                    `".TP::F_FIRM_ID."` 
-                    FROM `".TP::TABLE."` 
-                    WHERE 
-                    `".TP::F_ID."` in (SELECT `".TSUserTp::F_TP_ID."` FROM `".TSUserTp::TABLE."` WHERE `".TSUserTp::F_USER_ID."`={$user_id})
-                    AND (`".TP::F_ACTIVE."`=1)
-                    GROUP BY `".TP::F_FIRM_ID."`
-                ) "
-                .(!is_null($active)         ? "AND (`".Ppp::F_ACTIVE."`=$active) "               : "")
-                .(!is_null($type_id)        ? "AND (`".Ppp::F_TYPE_ID."`=$type_id) "             : "")
-                .(!is_null($abon_payments)  ? "AND (`".Ppp::F_ABON_PAYMENTS."`=$abon_payments) " : "")
-                .(!is_null($owner_id)       ? "AND (`".Ppp::F_OWNER_ID."`=$owner_id) "           : "")
-                ."ORDER BY `".Ppp::TABLE."`.`".Ppp::F_TITLE."` ASC";
-        // debug($sql, '$sql');
+    function get_ppp_my_by_owner(
+        ?int $active = null,
+        ?int $type_id = null,
+        ?int $abon_payments = null,
+        ?int $owner_id = null,
+        ?int $user_id = null
+    ): array {
+        $user_id = (int)($user_id ?? App::get_user_id());
+        if ($user_id <= 0) {
+            return [];
+        }
+
+        // Предприятия, обслуживающие активные ТП пользователя
+        $sql = "SELECT *
+                FROM `" . Ppp::TABLE . "`
+                WHERE `" . Ppp::F_FIRM_ID . "` IN (
+                    SELECT `" . TP::F_FIRM_ID . "`
+                    FROM `" . TP::TABLE . "`
+                    WHERE `" . TP::F_ID . "` IN (
+                        SELECT `" . TSUserTp::F_TP_ID . "`
+                        FROM `" . TSUserTp::TABLE . "`
+                        WHERE `" . TSUserTp::F_USER_ID . "` = {$user_id}
+                    )
+                    AND `" . TP::F_ACTIVE . "` = 1
+                )";
+
+        // Необязательные фильтры по ППП (значения int — интерполяция безопасна)
+        if ($active !== null)        { $sql .= " AND `" . Ppp::F_ACTIVE . "` = {$active}"; }
+        if ($type_id !== null)       { $sql .= " AND `" . Ppp::F_TYPE_ID . "` = {$type_id}"; }
+        if ($abon_payments !== null) { $sql .= " AND `" . Ppp::F_ABON_PAYMENTS . "` = {$abon_payments}"; }
+        if ($owner_id !== null)      { $sql .= " AND `" . Ppp::F_OWNER_ID . "` = {$owner_id}"; }
+
+        $sql .= " ORDER BY `" . Ppp::F_TITLE . "` ASC";
+
+        return $this->get_rows_by_sql($sql);
+    }
+    
+
+
+    /**
+     * Возвращает пункты приёма платежей (ППП) активных предприятий, связанных с пользователем.
+     *
+     * Цепочка: пользователь → предприятия (TSUserFirm) → активные предприятия (Firm::F_HAS_ACTIVE = 1)
+     * → ППП этих предприятий. Все фильтры необязательны и объединяются через AND.
+     *
+     * @param int|null   $active        Фильтр по Ppp::F_ACTIVE (0|1). null — без фильтра.
+     * @param array|null $type_id       Фильтр по Ppp::F_TYPE_ID, список ID типов.
+     *                                  null или пустой массив — без фильтра.
+     * @param int|null   $abon_payments Фильтр по Ppp::F_ABON_PAYMENTS (0|1). null — без фильтра.
+     * @param int|null   $owner_id      Фильтр по Ppp::F_OWNER_ID. null — без фильтра.
+     * @param int|null   $user_id       ID пользователя. null — текущий пользователь (App::get_user_id()).
+     *
+     * @return array<int, array<string, mixed>> Строки таблицы Ppp, отсортированные по F_ORDER_NUM, F_ACTIVE.
+     *         Пустой массив, если пользователь не определён или не связан ни с одним активным предприятием.
+     */
+    function get_ppp_my_by_firms(
+        ?int $active = null,
+        ?array $type_id = null,
+        ?int $abon_payments = null,
+        ?int $owner_id = null,
+        ?int $user_id = null
+    ): array {
+        $user_id = (int)($user_id ?? App::get_user_id());
+        if ($user_id <= 0) {
+            return [];
+        }
+
+        // null или [] — без фильтра по типу
+        if (!empty($type_id)) {
+            $type_id = array_unique(array_map('intval', $type_id), SORT_NUMERIC);
+        } else {
+            $type_id = null;
+        }
+
+        // Основной запрос: ППП. Предприятия пользователя берутся подзапросом,
+        // чтобы фильтры и сортировка относились только к таблице ППП.
+        $sql = "SELECT *
+                FROM `" . Ppp::TABLE . "`
+                WHERE `" . Ppp::F_FIRM_ID . "` IN (
+                    SELECT uf.`" . TSUserFirm::F_FIRM_ID . "`
+                    FROM `" . TSUserFirm::TABLE . "` uf
+                    JOIN `" . Firm::TABLE . "` f
+                        ON f.`" . Firm::F_ID . "` = uf.`" . TSUserFirm::F_FIRM_ID . "`
+                    WHERE uf.`" . TSUserFirm::F_USER_ID . "` = {$user_id}
+                       AND f.`" . Firm::F_HAS_ACTIVE . "` = 1
+                )";
+
+        // Необязательные фильтры по ППП (значения int — интерполяция безопасна)
+        if ($active !== null)        { $sql .= " AND `" . Ppp::F_ACTIVE . "` = {$active}"; }
+        if ($type_id !== null)       { $sql .= " AND `" . Ppp::F_TYPE_ID . "` IN (" . implode(',', $type_id) . ")"; }
+        if ($abon_payments !== null) { $sql .= " AND `" . Ppp::F_ABON_PAYMENTS . "` = {$abon_payments}"; }
+        if ($owner_id !== null)      { $sql .= " AND `" . Ppp::F_OWNER_ID . "` = {$owner_id}"; }
+
+        $sql .= " ORDER BY `" . Ppp::F_ORDER_NUM . "` ASC, `" . Ppp::F_ACTIVE . "` DESC";
+
         return $this->get_rows_by_sql($sql);
     }
 
-
-    // /**
-    //  * Через TS_USER_TP
-    //  */
-    // function is_ppp_my(int $ppp_id, int|null $user_id = null): bool {
-    //     $ppp_list = $this->get_ppp_my(user_id: $user_id);
-    //     $ppp = find_row_by_field_value($ppp_list, Ppp::F_ID, $ppp_id);
-    //     return !is_null($ppp);
-    // }
-
-
-
+    
+    
+    /**
+     * Возвращает пункты приёма платежей (ППП), доступные абоненту для оплаты.
+     *
+     * Цепочка: прайсовые фрагменты (PA) → активные техплощадки (TP)
+     * → обслуживаемые предприятия (Firm) → ППП этих предприятий.
+     *
+     * Источник прайсовых фрагментов:
+     *  - $from_pa_list, если передан (имеет приоритет);
+     *  - иначе активные (или последние) ПФ абонента $abon_id.
+     *
+     * @param int|null   $abon_id      ID абонента. Используется, если $from_pa_list === null.
+     * @param array|null $from_pa_list Готовый список прайсовых фрагментов (строки таблицы PA).
+     *                                 Пустой массив допустим и даёт пустой результат.
+     *
+     * @return array<int, array<string, mixed>> Строки таблицы Ppp с Ppp::F_ABON_PAYMENTS = 1,
+     *         отсортированные по F_ORDER_NUM, F_TITLE. Пустой массив, если нет ПФ,
+     *         активных ТП или обслуживающих предприятий.
+     *
+     * @throws \InvalidArgumentException Если не передан ни $abon_id, ни $from_pa_list.
+     */
     function get_ppp_for_pay(?int $abon_id = null, ?array $from_pa_list = null): array {
-        if (!$abon_id && !$from_pa_list) {
+        if ($abon_id === null && $from_pa_list === null) {
             throw new \InvalidArgumentException("Один из параметров должен быть установлен", 1);
         }
-        /**
-         * 1. Прайсовые фрагменты. Из них берём техплощадки
-         */
-        $pa_list = $from_pa_list ?? $this->get_pa_active_or_last($abon_id); // нужна проверка: может быть пустым
-        $tp_id_list = array_unique(array_column(array: $pa_list, column_key: PA::F_TP_ID), SORT_NUMERIC);
-        $tp_list = $this->get_tp_list(id_list: $tp_id_list, status: 1  /* active */);
-        /**
-         * 2. Из ТП получаем обслуживаемые предприятия
-         */
-        $firm_id_list = array_unique(array_column($tp_list, TP::F_FIRM_ID), SORT_NUMERIC);
-        /**
-         * 3. Из списка обслуживаемых предприятий получаем список методов получения платежей (ППП -- пункты приёма платежей)
-         */
+
+        // 1. Прайсовые фрагменты -> ID техплощадок (уникальные, без пустых)
+        $pa_list = $from_pa_list ?? $this->get_pa_active_or_last($abon_id);
+        $tp_id_list = array_unique(
+            array_filter(array_map('intval', array_column($pa_list, PA::F_TP_ID))),
+            SORT_NUMERIC
+        );
+        
+        if (!$tp_id_list) {
+            return [];
+        }
+
+        // 2. Только активные ТП -> ID обслуживающих предприятий
+        $tp_list = $this->get_tp_list(id_list: $tp_id_list, status: 1 /* active */);
+        $firm_id_list = array_unique(
+            array_filter(array_map('intval', array_column($tp_list, TP::F_FIRM_ID))),
+            SORT_NUMERIC
+        );
+        if (!$firm_id_list) {
+            return [];
+        }
+
+        // 3. ППП (пункты приёма платежей) этих предприятий, принимающие платежи от абонентов
         $ppp_list = $this->get_rows_by_where(
-                table: Ppp::TABLE,
-                where: Ppp::F_FIRM_ID . ' IN (' . implode(',', $firm_id_list) . ') AND ' . Ppp::F_ABON_PAYMENTS . '=1',
-                order_by: Ppp::F_ORDER_NUM . ' ASC, ' . Ppp::F_TITLE . ' ASC'
-            );
+            table: Ppp::TABLE,
+            where: Ppp::F_FIRM_ID . ' IN (' . implode(',', $firm_id_list) . ') AND ' . Ppp::F_ABON_PAYMENTS . '=1',
+            order_by: Ppp::F_ORDER_NUM . ' ASC, ' . Ppp::F_TITLE . ' ASC'
+        );
         return $ppp_list;
+    }    
+    
+    
+
+    /**
+     * Возвращает запись абонента по его хэшу
+     *
+     * Обрабатывает исключения из get_row_by_id():
+     * - при исключении пишет сообщение в очередь и возвращает null
+     * - иначе возвращает результат как есть (массив или null)
+     *
+     * @param string $hash Хэш абонента
+     * @return array|null Запись абонента или null
+     */
+    public function get_abon_by_hash(string $hash): array|null
+    {
+        try {
+            return $this->get_row_by_id(
+                table_name: Abon::TABLE,
+                field_id:   Abon::F_ID_HASH,
+                id_value:   $hash
+            );
+        } catch (\Exception $exc) {
+            MsgQueue::msg(
+                MsgType::ERROR,
+                __('Error retrieving subscriber by hash | Ошибка получения абонента по хэшу | Помилка отримання абонента за хешем')
+                    . ': ' . $exc->getMessage()
+            );
+            return null;
+        }
     }
 
-
-
-    public function get_abon_by_hash(string $hash): array|null {
-        return $this->get_row_by_id(table_name: Abon::TABLE, field_id: Abon::F_ID_HASH, id_value: $hash);
-    }
-
-
+    
 
     function get_abon_address(int $aid): string|null
     {
@@ -1474,7 +1621,7 @@ class AbonModel extends UserModel {
      * @param int|null $aid
      * @param int|null $uid
      */
-    function get_html_chek_payer(int|null $aid = null, int|null $uid = null) {
+    function get_html_chek_payer(int|null $aid = null, int|null $uid = null, ?int $width = null, ?int $height = 16): string {
         $payer = false;
         if (!is_null($aid)) {
             $abon = $this->get_abon($aid);
@@ -1488,10 +1635,8 @@ class AbonModel extends UserModel {
                 }
             }
         }
-        // $check0 = "<font size=-1 face=monospace color=gray>[<font color=". GRAY.">$</font>]</font>";
-        $check0 = '<img src="'.Icons::SRC_ABON_OFF.'" alt="[-]" height=16 >';
-        // $check1 = "<font size=-1 face=monospace color=gray>[<font color=".GREEN.">$</font>]</font>";
-        $check1 = '<img src="'.Icons::SRC_ABON_OK.'" alt="[-]" height=16 >';
+        $check0 = "<font color=gray>"  . "<img src='" . Icons::SRC_ABON_OFF . "' alt='[-]' ".($height ? "height={$height}" : "")." ".($width ? "width={$width}" : "")." >" . "</font>";
+        $check1 = "<font color=green>" . "<img src='" . Icons::SRC_ABON_OK  . "' alt='[+]' ".($height ? "height={$height}" : "")." ".($width ? "width={$width}" : "")." >" . "</font>";
 
         return get_html_CHECK(has_check: $payer, title_on: 'Есть подключения в статусе "Плательщик"', title_off: 'Не "Плательщик" ', check0: $check0, check1: $check1);
     }
@@ -1504,8 +1649,8 @@ class AbonModel extends UserModel {
      * @return string -- Строка с html-кодом
      */
     function url_user_form(int $user_id): string {
-        $c = $this->get_html_chek_payer(uid: $user_id);
-        return "<nobr><a href='".Abon::URI_VIEW."/{$user_id}' target=_blank title='". $this->get_user_name($user_id)."' >$user_id</a>&nbsp;{$c}</nobr>";
+        $payer = $this->get_html_chek_payer(uid: $user_id);
+        return "<nobr><a href='".Abon::URI_VIEW."/{$user_id}' target=_blank title='". $this->get_user_name($user_id)."' >$user_id</a>&nbsp;{$payer}</nobr>";
     }
 
 
@@ -1515,10 +1660,10 @@ class AbonModel extends UserModel {
      * @param int $abon_id
      * @return string -- Строка с html-кодом
      */
-    function url_abon_form(int $abon_id): string {
+    function url_abon_form(int $abon_id, bool $show_icon = true): string {
         if (is_null($abon_id) || $abon_id == 0 || !$this->validate_id_abon($abon_id)) { return $abon_id; }
-        $c = $this->get_html_chek_payer(aid: $abon_id);
-        return "<nobr>" . a(href: Abon::URI_VIEW . "/{$abon_id}", text: "{$abon_id}", title: $this->get_abon_address($abon_id), target: "_blank") . "&nbsp;{$c}</nobr>";
+        $state = ($show_icon ? "&nbsp;" . $this->get_abon_state_img($abon_id) : "");
+        return "<nobr>" . a(href: URL_HOST . Abon::URI_VIEW . "/{$abon_id}", text: "{$abon_id}", title: $this->get_abon_address($abon_id), target: "_blank") . "{$state}</nobr>";
     }
 
 
@@ -1730,29 +1875,70 @@ class AbonModel extends UserModel {
         }
         return [];
     }
- 
+
     
+
     /**
-     * Получение списка ППП для нужного АПИ
-     * @param string $api_type
-     * @return array
+     * Получает список активных ППП, поддерживающих указанный тип API.
+     *
+     * Логика выборки:
+     *  - выбираются только записи с `Ppp::F_ACTIVE = 1`;
+     *  - если задан `$auto_pay_reg`, дополнительно фильтруется по
+     *    `Ppp::F_API_AUTO_PAY_REG` (0 или 1);
+     *  - если текущий пользователь НЕ является billing-пользователем
+     *    (id из конфига `billing_user_id`), выборка дополнительно ограничивается
+     *    его `Ppp::F_OWNER_ID`;
+     *  - для billing-пользователя фильтр по владельцу игнорируется
+     *    (возвращаются ППП всех владельцев);
+     *  - фильтрация по `$api_type` выполняется в PHP через `is_supported_api()`,
+     *    т.к. поле `Ppp::F_API_TYPE` содержит CSV-список типов API
+     *    (например, `"bank_card, mono_pay"`), а SQL `LIKE '%...%'` давал бы
+     *    ложные срабатывания на подстроках (`"card"` ⊂ `"bank_card"`).
+     *
+     * @param string    $api_type     Тип API для фильтрации (например, `"bank_card"`,
+     *                                `"mono_pay"`). Сравнивается с элементами
+     *                                CSV-списка `Ppp::F_API_TYPE` после `trim()`
+     *                                (точное совпадение).
+     * @param bool|int|null $auto_pay_reg Если задано, фильтрует по флагу
+     *                                `Ppp::F_API_AUTO_PAY_REG` (`true` → 1,
+     *                                `false` → 0). `null` — без фильтра.
+     *
+     * @return array<int, array<string, mixed>> Список строк таблицы `Ppp::TABLE`
+     *         (`ppp_list`), удовлетворяющих условиям. Пустой массив, если ничего
+     *         не найдено или пользователь не авторизован.
+     *
+     * @throws \Throwable При ошибке выполнения запроса к БД.
      */
-    function get_ppp_list_by_api(string $api_type):array {
-        $raw_list = $this->get_rows_by_where(
-            Ppp::TABLE, 
-            "`".Ppp::F_ACTIVE."`=1 AND
-                    `".Ppp::F_OWNER_ID."`=".App::get_user_id()." AND
-                    `".Ppp::F_API_TYPE."` like '%".$api_type."%'");
+    function get_ppp_list_by_api(string $api_type, null|bool|int $auto_pay_reg = null): array
+    {
+        $owner_id = App::get_user_id();
+        if ($owner_id === null) {
+            return [];
+        }
+
+        $billing_id_raw = App::get_config('billing_user_id');
+        $billing_id = $billing_id_raw !== null ? (int) $billing_id_raw : null;
+        $is_billing = ($billing_id !== null && $owner_id === $billing_id);
+
+        $where = "`" . Ppp::F_ACTIVE . "`=1";
+        if ($auto_pay_reg !== null) {
+            $where .= " AND `" . Ppp::F_API_AUTO_PAY_REG . "`=" . (int) $auto_pay_reg;
+        }
+        if (!$is_billing) {
+            $where .= " AND `" . Ppp::F_OWNER_ID . "`=" . $owner_id;
+        }
+
+        $raw_list = $this->get_rows_by_where(Ppp::TABLE, $where);
+
         $ppp_list = [];
         foreach ($raw_list as $ppp) {
             if (is_supported_api($ppp, $api_type)) {
                 $ppp_list[] = $ppp;
             }
         }
+
         return $ppp_list;
     }
-
-
 
 
 
@@ -2330,5 +2516,74 @@ class AbonModel extends UserModel {
     }
 
 
-    
+
+    /**
+     * Возвращает количество прайсовых фрагментов, привязанных к прайсу
+     *
+     * @param int $price_id ID прайса
+     * @return int Количество привязанных PA
+     */
+    public function get_pa_count_by_price(int $price_id): int
+    {
+        return $this->get_count(
+            table: PA::TABLE,
+            where: "`" . PA::F_PRICE_ID . "`={$price_id}",
+            field_count: PA::F_ID
+        );
+    }
+
+
+
+    /**
+     * Проверяет, можно ли удалить прайс (нет привязанных PA)
+     *
+     * @param int $price_id ID прайса
+     * @return bool true если можно удалить
+     */
+    public function can_delete_price(int $price_id): bool
+    {
+        return $this->get_pa_count_by_price($price_id) === 0;
+    }
+
+
+
+    /**
+     * Удаляет прайс (только если нет привязанных PA)
+     *
+     * @param int $price_id ID прайса
+     * @return bool true в случае успеха
+     */
+    public function delete_price(int $price_id): bool
+    {
+        if (!can_del(Module::MOD_PRICE)) {
+            \app\controllers\AppBaseController::log_no_rights();
+            self::msgError(__('No permission to delete | Нет прав на удаление | Немає прав на видалення'));
+            return false;
+        }
+
+        if (!$this->validate_id(Price::TABLE, $price_id, Price::F_ID)) {
+            self::msgError(__('Price not found | Прайс не найден | Прайс не знайдено'));
+            return false;
+        }
+
+        if (!$this->can_delete_price($price_id)) {
+            self::msgError(__('The price is used | Прайс используется | Прайс використовується'));
+            return false;
+        }
+
+        $price = $this->get_price($price_id);
+
+        // Логирование удаления
+        if (method_exists($this, 'log')) {
+            $this->log(
+                msg: 'DELETE PRICE: ' . print_r($price, true),
+                log_filename: App::get_config('log_prices'),
+                log_ip: true
+            );
+        }
+
+        return $this->delete_rows_by_field(Price::TABLE, Price::F_ID, $price_id);
+    }
+
+
 }

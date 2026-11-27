@@ -28,6 +28,10 @@ use billing\core\base\Lang;
 use config\Icons;
 use config\tables\Module;
 use config\tables\Price;
+use config\Conciliation;
+use config\tables\Pay;
+use config\tables\Notify;
+use config\tables\Invoice;
 
 Lang::load_inc(__FILE__);
 
@@ -117,6 +121,44 @@ if (isset($item) && !isset($abon)) { $abon = $item; }
 
     </div>
 </div>
+
+<!-- Панель действий -->
+<div class="row container-fluid ms-0 mt-4">
+    <div class="col justify-content-start">
+        
+        <!-- Форма "Сверка платежей" -->
+        <?php if (can_view([Module::MOD_MY_CONCILIATION, Module::MOD_CONCILIATION])) : ?>
+            <a href="<?=Conciliation::URI_INTERVALS;?>/<?=$abon[Abon::F_ID];?>" class="btn btn-outline-info btn-sm me-1" target="_self" title="<?= __('Reconciliation'); ?>">
+                <img src="<?=Icons::SRC_GUH_REPORT;?>" alt="" width="18" height="18"><?= __('Reconciliation'); ?></a>
+        <?php endif; ?>
+        
+        <!-- Список платежей -->
+        <?php if (can_view([Module::MOD_MY_PAYMENTS, Module::MOD_PAYMENTS])) : ?>
+            <a href="<?=Pay::URI_LIST;?>/<?=$abon[Abon::F_ID];?>" class="btn btn-outline-info btn-sm me-1" target="_self" title="<?= __('Full list of subscriber payments'); ?>">
+                <span class="fw-bold">₴₴</span> <?= __('Payments'); ?></a>
+        <?php endif; ?>
+        
+        <!-- Внесение платежа -->
+        <?php if (can_add([Module::MOD_PAYMENTS])) : ?>
+            <a href="<?=Pay::URI_FORM;?>?<?=Abon::F_GET_ID;?>=<?=$abon[Abon::F_ID];?>" class="btn btn-outline-info btn-sm me-1" target="_self" title="<?= __('Deposit funds to your personal account'); ?>">
+                <span class="fw-bold">+₴</span> <?= __('Make a payment'); ?></a>
+        <?php endif; ?>
+        
+        <!-- Информационные уведомления -->
+        <?php if (can_add([Module::MOD_NOTICE])) : ?>
+            <a href="<?=Notify::URI_INFO;?>/<?=$abon[Abon::F_ID];?>" class="btn btn-outline-info btn-sm me-1" target="_self" title="<?= __('List of Information messages'); ?>">
+                <span class="fw-bold">SMS</span> <?= __('Informers'); ?></a>
+        <?php endif; ?>
+        
+        <!-- Счета -- Акты -->
+        <?php if (can_view([Module::MOD_INVOICES, Module::MOD_MY_INVOICES])) : ?>
+            <a href="<?=Invoice::URI_LIST;?>/<?=$abon[Abon::F_ID];?>" class="btn btn-outline-info btn-sm me-1" target="_self" title="<?= __('View the list of issued invoices and acts'); ?>">
+                <i class="bi bi-receipt"></i> <?= __('Bills'); ?></a>
+        <?php endif; ?>
+        
+    </div>
+</div>
+
 <?php
 unset($abon);
 unset($item);

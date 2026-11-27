@@ -33,8 +33,8 @@ class TP {
     const URI_SAVE                 = '/tp/save';
     const URI_DELETE               = '/tp/delete';
     const URI_FW_INPUT             = '/tp/fw-input';
-    const URI_COMBINE              = '/api/combine';
-    const URI_MANAGE               = '/tp/manage';
+    const URI_COMBINE              = '/dev/combine';
+    const URI_MANAGE               = '/dev/combine';
     const URI_ACL_SYNC             = '/tp/aclsync';
     const URI_ACL_SYNC_ALL         = '/tp/aclsyncall';
 

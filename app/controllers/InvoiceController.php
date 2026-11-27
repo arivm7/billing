@@ -690,9 +690,9 @@ class InvoiceController extends AppBaseController
             $invoice = self::make_invoice(
                     abon_id: $invoice[Invoice::F_ABON_ID] ?? null,
                     today: $invoice[Invoice::F_INV_TODAY] ?? null,
-                    agent: $invoice[Invoice::F_AGENT_ID] ?? null,
+                //  agent: $invoice[Invoice::F_AGENT_ID] ?? null,
                     agent_name: $invoice[Invoice::F_AGENT_NAME] ?? null,
-                    contragent: $invoice[Invoice::F_CONTRAGENT_ID] ?? null,
+                //  contragent: $invoice[Invoice::F_CONTRAGENT_ID] ?? null,
                     contragent_name: $invoice[Invoice::F_CONTRAGENT_NAME] ?? null,
                     inv_date_str: $invoice[Invoice::F_INV_DATE_STR] ?? null,
                     akt_date_str: $invoice[Invoice::F_AKT_DATE_STR] ?? null
@@ -794,7 +794,14 @@ class InvoiceController extends AppBaseController
 
     }
 
-
+    
+    
+    public function indexAction()
+    {
+        redirect('/');
+    }
+    
+    
 
     public function listAction()
     {

@@ -226,7 +226,7 @@ class LogController extends AppBaseController {
      * @param string $text
      * @return string
      */
-    public static function replace_ip_to_whois_links(string $text): string {
+    private static function replace_ip_to_whois_links(string $text): string {
         return preg_replace_callback(
             '/(?<![a-fA-F0-9:.])((?:\d{1,3}\.){3}\d{1,3}|(?:[a-fA-F0-9]{0,4}:){2,7}[a-fA-F0-9]{0,4})(?![a-fA-F0-9:.])/',
             static function(array $m): string {
@@ -271,61 +271,6 @@ class LogController extends AppBaseController {
 
 
     /**
-     * Заменяет в тексте номера договоров (лицевых счетов абонентов) на ссылки
-     * на карточку абонента.
-     *
-     * Числовой последовательностью-кандидатом считается любая изолированная
-     * (с обеих сторон не граничащая с другой цифрой) группа цифр длиной от
-     * port_min_digits до port_max_digits символов включительно (см. конфиг) —
-     * независимо от того, является ли она отдельным "словом" или обрамлена
-     * другими символами (скобками, точками, знаками препинания и т.п.), например:
-     *
-     *   "абонент 19595 подключен"        → "абонент <a ...>19595</a> подключен"
-     *   "для абонента [19595]..."        → "для абонента [<a ...>19595</a>]..."
-     *
-     * Каждый найденный кандидат дополнительно проверяется на существование
-     * реального договора с таким номером (AbonModel::validate_id_abon());
-     * если договор не найден — число остаётся в тексте без изменений.
-     *
-     * @param string $line Строка текста, в которой производится замена
-     *                      (например, строка лога)
-     * @return string      Строка с номерами договоров, заменёнными на ссылки
-     *                      вида <a href="{Abon::URI_VIEW}/{id}" target="_blank"
-     *                      rel="noopener noreferrer" title="{адрес абонента}">{id}</a>
-     */
-//    public static function replace_abon_links(string $line): string {
-//        if (empty($line)) { return $line; }
-//        $model = new AbonModel;
-//        $min_digit = App::get_config('port_min_digits');
-//        
-//        /**
-//         * Во избежание конфликта с октетами ip-адреса игнорируем abon id длиной в три числа
-//         */
-//        if ($min_digit <= 3) { $min_digit = 4; }
-//        
-//        $max_digit = App::get_config('port_max_digits');
-//        return preg_replace_callback(
-//            '/(?<!\d)\d{'.$min_digit.','.$max_digit.'}(?!\d)/',
-//            function (array $m) use ($model): string {
-//                $abon_id = (int) $m[0];
-//                // проверка валидности договора
-//                if (!$model->validate_id_abon($abon_id)) {
-//                    return $m[0];
-//                }
-//                return sprintf(
-//                    '<a href="'.Abon::URI_VIEW.'/%s" target="_blank" rel="noopener noreferrer" title="%s">%s</a>',
-//                    $abon_id,
-//                    h(__abon($abon_id, field: Abon::F_ADDRESS)),
-//                    $abon_id
-//                );
-//            },
-//            $line
-//        );
-//    }
-
-
-
-    /**
      * Ищет в строке последовательности цифр (номер договора абонента),
      * ограниченные одной из пар "границ" из $boundaries, проверяет каждую
      * найденную последовательность через $model->validate_id_abon(), и для
@@ -355,13 +300,14 @@ class LogController extends AppBaseController {
      * @param array $boundaries -- список пар [left, right] (regex-фрагменты)
      * @return string -- строка с подтверждёнными номерами договоров, заменёнными на <a>
      */
-    public static function replace_abon_links(
+    private static function replace_abon_links(
         string $line,
         array $boundaries = [
             ['\s', '\s'],
             ['\[', '\]'],
             ['&nbsp;', '&nbsp;'],
             ['/', '(?:[^\d]|$)'],
+            ['^', '(?:[^\d]|$)'],
         ]
     ): string {
         $min_digit = (int) App::get_config('port_min_digits');
@@ -404,8 +350,12 @@ class LogController extends AppBaseController {
 
 
 
-    
-    public static function highlite_text($text): string {
+    /**
+     * Встраивает html-выделение в указанный текст
+     * @param type $text
+     * @return string
+     */
+    private static function highlite_text($text): string {
         return str_replace(
                 [
                     '| <', 
@@ -460,34 +410,6 @@ class LogController extends AppBaseController {
 
     public function viewAction(): void {
 
-        
-// Тест 1: Обычный номер между пробелами
-$text = "абонент 19595 подключен";
-echo self::replace_abon_links($text) . "<br>\n";
-// → абонент <a href="/abon/view/19595">19595</a> подключен
-
-// Тест 2: Номер в квадратных скобках
-$text = "для абонента [19595]";
-echo self::replace_abon_links($text) . "<br>\n";
-// → для абонента [<a href="/abon/view/19595">19595</a>]
-
-// Тест 3: IP-адрес (не должен заменяться)
-$text = "IP: 192.168.1.1";
-echo self::replace_abon_links($text) . "<br>\n";
-// → IP: 192.168.1.1 (без изменений)
-
-// Тест 4: Номер в начале строки
-$text = "19595 абонент";
-echo self::replace_abon_links($text) . "<br>\n";
-// → <a href="/abon/view/19595">19595</a> абонент
-
-// Тест 5: Невалидный номер
-$text = "абонент 99999";
-echo self::replace_abon_links($text) . "<br>\n";
-// → абонент 99999 (без изменений)
-
-
-        
         if (!App::isAuth()) {
             MsgQueue::msg(MsgType::ERROR_AUTO, __('Please log in'));
             self::log_unauthorize();
@@ -506,7 +428,6 @@ echo self::replace_abon_links($text) . "<br>\n";
         if ($fullPath === null) {
             redirect();
         }
-
         
         $count_lines = 0;
         $content = '';
@@ -521,7 +442,6 @@ echo self::replace_abon_links($text) . "<br>\n";
         $has_html = $fsize <= (int)App::get_config('max_file_size_to_html');
         while (($line = fgets($fh)) !== false) {
             $count_lines++;
-            
             if ($has_html) {
                 // тут позже можно вставлять HTML-обогащение
                 // например: замена договоров на ссылки
@@ -535,16 +455,9 @@ echo self::replace_abon_links($text) . "<br>\n";
             } else {
                 $content .= htmlspecialchars($line, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             }
-            
         }
 
         fclose($fh);        
-        
-        
-//        $content = file_get_contents($fullPath);
-//        if ($content === false) {
-//            redirect();
-//        }
 
         $title = __('Viewing the log file') . ' :: ' . $fileName;
 

@@ -51,11 +51,16 @@ class TestController extends AppBaseController {
              * ЗАПУСК ТЕСТОВ
              */
 
-            
-            $mail = EmailController::send(to: [['email'=>'ariv@meta.ua']], subject: 'test', body_text: 'test1', as_html: false);
+            $date_str = '20.11.2026 12:47:00';
+            $date_ts  = strtotime($date_str);
+            echo $date_str . "<br>";
+            echo $date_ts . "<br>";
+            echo date("d.m.Y H:i:s", $date_ts) . "<br>";
             
             
             die();
+            
+            $mail = EmailController::send(to: [['email'=>'ariv@meta.ua']], subject: 'test', body_text: 'test1', as_html: false);
             
             // 44. 2922-VOK
             // 68. RI_MAIN_CCR 

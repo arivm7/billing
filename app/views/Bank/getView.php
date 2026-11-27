@@ -52,6 +52,7 @@ Lang::load_inc(__FILE__);
 /**
  * Данные приходящие от контроллера
  * 
+ * @var array $ppp_list     [], Полный список ППП для быстрого перехода
  * @var array $accounts     [], Банковские карты или рассчётные счета
  * @var array $data         [ Bank::F_STATEMENT[], Bank::F_FOUND_REC[], Bank::F_PAY_REC[] ]
  * @var int   $date1_ts     int, timestamp, начало периода выборки
@@ -61,6 +62,28 @@ Lang::load_inc(__FILE__);
  */
 
 ?>
+
+<div class="text-end">
+<?php foreach ($ppp_list as $api_type => $ppp_by_type_list): ?>
+    <?php foreach ($ppp_by_type_list as $ppp_one): ?>
+        
+        <span>
+            <a class="btn btn-outline-primary ms-3 px-3" 
+                href="<?= Bank::URI_GET; ?>/<?= $ppp_one[Ppp::F_ID]; ?>"
+                title="<?= __('Проверить платежи') ?> <?= $ppp_one[Ppp::F_TITLE]; ?>">
+                <?php if ($ppp_one[Ppp::F_URL_ICON]): ?>
+                    <img class="me-2" src="<?= $ppp_one[Ppp::F_URL_ICON]; ?>" width=28 alt="!!!" >
+                <?php else: ?>
+                    <img class="me-2" src="<?= Icons::SRC_ICON_PPP_CARD; ?>" width=28 alt="!!!" >
+                <?php endif; ?>
+                <?= $ppp_one[Ppp::F_TITLE]; ?>
+            </a>
+        </span>
+
+    <?php endforeach; ?>
+<?php endforeach; ?>
+<?php unset($ppp_one, $ppp_by_type_list); ?>
+</div>
 
 <h1 class="fs-2"><?= $ppp[Ppp::F_TITLE] ?></h1>
 

@@ -30,6 +30,8 @@ class Lang {
     public const C_RU  = 'ru';
     public const C_UK  = 'uk';
     public const C_EN  = 'en';
+    
+    public const SUPPORTED = [ self::C_RU, self::C_UK, self::C_EN ];
 
     public const F_GET  = 'lang';
     public const F_CODE = 'code';
@@ -46,7 +48,21 @@ class Lang {
     public static $lang_controller = [];
     public static $lang_view = [];
 
+    
+    
+    public static function supported(string $code): bool {
+        return in_array($code, self::SUPPORTED);
+    }
+    
+    
 
+    public static function default(): string {
+        $lang_list = App::get_config('lang_list');
+        $code = array_key_first($lang_list);
+        return $code;
+    }
+    
+    
 
     /**
      * Загрузка файлов словарей в зависимости от контроллера/действия

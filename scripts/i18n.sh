@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-
 #
 # Project : my.ri.net.ua
 # File    : i18n.sh
@@ -22,7 +21,6 @@
 #
 
 
-
 SRC_LANG="$1"
 TEXT="$2"
 
@@ -31,9 +29,8 @@ if [[ -z "$SRC_LANG" || -z "$TEXT" ]]; then
     exit 1
 fi
 
-
-
-translate() {
+# MyMemory API (бесплатно, 1000 запросов/день)
+translate_mymemory() {
     local source="$1"
     local target="$2"
     local text="$3"
@@ -44,16 +41,83 @@ import urllib.parse,sys
 print(urllib.parse.quote(sys.argv[1]))
 ' "$text")
 
-    curl -s \
-        "https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source}&tl=${target}&dt=t&q=${encoded}" \
-    | python3 -c '
+    local response
+    response=$(curl -s --max-time 10 \
+        "https://api.mymemory.translated.net/get?q=${encoded}&langpair=${source}|${target}" 2>/dev/null)
+
+    if [[ -z "$response" ]] || [[ "$response" == "null" ]]; then
+        return 1
+    fi
+
+    echo "$response" | python3 -c '
 import json,sys
-data=json.load(sys.stdin)
-print("".join(part[0] for part in data[0]))
-'
+try:
+    data = json.load(sys.stdin)
+    if data.get("responseStatus") == 200 and "responseData" in data:
+        print(data["responseData"]["translatedText"])
+    else:
+        print("")
+except:
+    print("")
+' 2>/dev/null
+    
+    return 0
 }
 
+# LibreTranslate через публичный инстанс
+translate_libretranslate() {
+    local source="$1"
+    local target="$2"
+    local text="$3"
 
+    local response
+    response=$(curl -s --max-time 10 -X POST "https://translate.argosopentech.com/translate" \
+        -H "Content-Type: application/json" \
+        -d "{\"q\":\"$text\",\"source\":\"$source\",\"target\":\"$target\",\"format\":\"text\"}" 2>/dev/null)
+
+    if [[ -z "$response" ]] || [[ "$response" == "null" ]]; then
+        return 1
+    fi
+
+    echo "$response" | python3 -c '
+import json,sys
+try:
+    data = json.load(sys.stdin)
+    if "translatedText" in data:
+        print(data["translatedText"])
+    else:
+        print("")
+except:
+    print("")
+' 2>/dev/null
+    
+    return 0
+}
+
+translate() {
+    local source="$1"
+    local target="$2"
+    local text="$3"
+
+    # 1. Пробуем MyMemory
+    local result
+    result=$(translate_mymemory "$source" "$target" "$text")
+    if [[ -n "$result" ]]; then
+        echo "$result"
+        return 0
+    fi
+
+    # 2. Пробуем LibreTranslate
+    result=$(translate_libretranslate "$source" "$target" "$text")
+    if [[ -n "$result" ]]; then
+        echo "$result"
+        return 0
+    fi
+
+    # 3. Если ничего не работает — возвращаем исходный текст
+    echo "$text"
+    return 0
+}
 
 # Определяем целевые языки
 EN=""
@@ -83,10 +147,9 @@ case "$SRC_LANG" in
 esac
 
 OUTPUT="${EN} | ${RU} | ${UK}"
-
 echo "$OUTPUT"
 
-# clipboard auto-detect
+# clipboard
 if command -v wl-copy >/dev/null 2>&1; then
     echo -n "$OUTPUT" | wl-copy
 elif command -v xclip >/dev/null 2>&1; then
@@ -98,4 +161,3 @@ elif command -v pbcopy >/dev/null 2>&1; then
 elif command -v clip.exe >/dev/null 2>&1; then
     echo -n "$OUTPUT" | clip.exe
 fi
-

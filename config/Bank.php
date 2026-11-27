@@ -114,8 +114,15 @@ class Bank
      *    ]
      */
     const F_FOUND_REC        = 'found_rec';
-
-
+    
+    /** Чем найден абонент (F_FOUND_BY) */
+    const F_FOUND_BY            = 'found_by';
+    const FOUND_BY_BANK_NO      = 'bank_no';     // платёж уже в биллинге
+    const FOUND_BY_TEMPLATE     = 'template';    // по шаблону
+    const FOUND_BY_TEXT_ID      = 'text_id';     // ID абонента в тексте
+    const FOUND_BY_PAYER_NAME   = 'payer_name';  // по имени плательщика (только предположение)
+    
+    
     
     /**
      * Поля для возврата результата поиска платежа в биллтнге или поиска абонента, для которого этот платёж.
@@ -239,6 +246,8 @@ class Bank
 
 
     /**
+     * @deprecated перенесен в P24acc::get_transactions()
+     * 
      * Возвращает список транзакций
      * @param array $ppp
      * @param string $date1
@@ -247,7 +256,7 @@ class Bank
      * @throws \Exception
      * @return array
      */
-    public static function p24acc_get_transactions(array $ppp, string $date1, string $date2, $trantype = self::TRANSACTION_TYPE_ALL): array {
+    public static function p24acc_get_transactions_x(array $ppp, string $date1, string $date2, $trantype = self::TRANSACTION_TYPE_ALL): array {
 
         $autoclient_id      = $ppp[Ppp::F_API_ID];
         $autoclient_token   = $ppp[Ppp::F_API_PASS];
@@ -531,93 +540,116 @@ class Bank
 
 
 
-
-    
-
-    public static function search_payments_on_billing2(array $pay_rec, array &$templates = []): array {
+    /**
+     * Поиск платежа/абонента для банковской транзакции.
+     * Этапы выполняются по порядку; первый давший результат завершает поиск.
+     *
+     * @param bool $by_bank_no    1. Искать уже внесённый платёж по BANK_NO
+     * @param bool $by_templates  2. Искать абонента по шаблонам
+     * @param bool $by_text_id    3. Искать ID абонента в тексте описания
+     * @param bool $by_payer_name 4. Искать по имени плательщика
+     */
+    public static function search_payments_on_billing2(
+        array $pay_rec,
+        array &$templates = [],
+        bool $by_bank_no    = true,
+        bool $by_templates  = true,
+        bool $by_text_id    = true,
+        bool $by_payer_name = true
+    ): array {
         $model = new AbonModel();
-        $found_rec = [];
 
-        $found_payments = $model->get_billing_payments_by_no($pay_rec[Pay::F_BANK_NO], $pay_rec[Pay::F_PPP_ID]);
+        $descr = (string) ($pay_rec[Pay::F_DESCRIPTION] ?? '');
+        $urls  = fn(array $ids): array => array_map(fn($id) => $model->url_abon_form($id), $ids);
+        $many  = __('Many found | Найдено много | Знайдено багато');
 
-        if (count($found_payments) > 1) {
-            // Если найдено несколько платежей, то считаем, что НЕ найдено
-            $aid_list = array_column($found_payments, Pay::F_ABON_ID);
-            foreach ($aid_list as &$item) { $item = $model->url_abon_form($item); }
-            $found_rec[self::F_FOUND_ON_BILLING]  = false;
-            $found_rec[self::F_FOUND_SEARCHED_ON] = 'ERROR: on Billing by BankNo ('.__('Many found | Найдено много | Знайдено багато').': '.implode(", ", $aid_list).')';
-            return $found_rec;
-        }
-        
-        if (count($found_payments) == 1) {
-            $found_rec[self::F_FOUND_PAY]         = $found_payments[array_key_first($found_payments)];
-            $found_rec[self::F_FOUND_ABON]        = $model->get_abon($found_payments[array_key_first($found_payments)][Pay::F_ABON_ID]);
-            $found_rec[self::F_FOUND_ON_BILLING]  = true;
-            $found_rec[self::F_FOUND_SEARCHED_ON] = 'billing by BANK_NO';
-            return $found_rec;
-        }
+        // 1. По банковскому номеру
+        if ($by_bank_no) {
+            $found = $model->get_billing_payments_by_no($pay_rec[Pay::F_BANK_NO], $pay_rec[Pay::F_PPP_ID]);
 
-        /**
-         * Поиск по шаблонам
-         */
-        $template = TemplateController::get_abon_rec_from_templates($pay_rec[Pay::F_DESCRIPTION], $templates);
-        $aid = $template[TSAbonTmpl::F_ABON_ID] ?? 0;
-        if ($aid > 0) {
-            $found_rec[self::F_FOUND_ABON]        = $model->get_abon($aid);
-            $found_rec[self::F_FOUND_ON_BILLING]  = false;
-            $found_rec[self::F_FOUND_SEARCHED_ON] = 'Templates (by [' . $template[TSAbonTmpl::F_TEMPLATE] . '])';
-            return $found_rec;
-        }
-        unset($template);
-        unset($aid);
-
-        /**
-         * Поиск ID в текстовых полях
-         */
-        $aid_list = $model->get_abon_id_list_from_text($pay_rec[Pay::F_DESCRIPTION]); 
-
-        if (count($aid_list) == 1) {
-            $found_rec[self::F_FOUND_ABON]        = $model->get_abon($aid_list[array_key_first($aid_list)]);
-            $found_rec[self::F_FOUND_ON_BILLING]  = false;
-            $found_rec[self::F_FOUND_SEARCHED_ON] = 'on Text Fields';
-            return $found_rec;
-        }
-
-        if (count($aid_list) > 1) {
-            foreach ($aid_list as &$item) { $item = $model->url_abon_form($item); }
-            $found_rec[self::F_FOUND_ON_BILLING]  = false;
-            $found_rec[self::F_FOUND_SEARCHED_ON] = 'billing ('.__('Many found | Найдено много | Знайдено багато').': '.implode(" | ", $aid_list).')';
-            return $found_rec;
-        }
-
-        /**
-         * Поиск имени плательщика из текстовых полей
-         * Поиск абонента по имени плательщика
-         */
-        $payer_txt = Bank::get_payer_from_text($pay_rec[Pay::F_DESCRIPTION]);
-        if (!empty($payer_txt)) {
-            $aid_list = $model->get_abon_id_list_by_payer_name($payer_txt);
-            if(count($aid_list) > 0) {
-                    if (count($aid_list) == 1) {
-                        $found_rec[self::F_FOUND_ABON]    = $model->get_abon($aid_list[array_key_first($aid_list)]);
-                    }
-                    foreach ($aid_list as &$item) { $item = $model->url_abon_form($item); }
-                    $found_rec[self::F_FOUND_ON_BILLING]  = false;
-                    $found_rec[self::F_FOUND_SEARCHED_ON] = 'on Payments ('.__('Found | Найдено | Знайдено').': ['.implode(" | ", $aid_list).'] by ['.$payer_txt.'])';
-                    $found_rec[self::F_FOUND_AID_LIST]    = $aid_list;
-                    $found_rec[self::F_FOUND_TEMPLATE]    = $payer_txt;
-                    return $found_rec;
+            if (count($found) > 1) {
+                return [
+                    self::F_FOUND_ON_BILLING  => false,
+                    self::F_FOUND_SEARCHED_ON => 'ERROR: on Billing by BankNo (' . $many . ': '
+                                                 . implode(', ', $urls(array_column($found, Pay::F_ABON_ID))) . ')',
+                ];
+            }
+            if (count($found) === 1) {
+                $pay = reset($found);
+                return [
+                    self::F_FOUND_PAY         => $pay,
+                    self::F_FOUND_ABON        => $model->get_abon($pay[Pay::F_ABON_ID]),
+                    self::F_FOUND_ON_BILLING  => true,
+                    self::F_FOUND_SEARCHED_ON => 'billing by BANK_NO',
+                    self::F_FOUND_BY          => self::FOUND_BY_BANK_NO,
+                ];
             }
         }
-        
-        $found_rec[self::F_FOUND_ON_BILLING] = false;
-        $found_rec[self::F_FOUND_SEARCHED_ON] = __('Nowhere | Нигде | Ніде');
 
-        // debug($found_rec, '1 $found_rec');
+        // Остальные этапы без текста описания бессмысленны
+        if ($descr !== '') {
 
-        return $found_rec;
+            // 2. По шаблонам
+            if ($by_templates) {
+                $template = TemplateController::get_abon_rec_from_templates($descr, $templates);
+                $aid = (int) ($template[TSAbonTmpl::F_ABON_ID] ?? 0);
+                if ($aid > 0) {
+                    return [
+                        self::F_FOUND_ABON        => $model->get_abon($aid),
+                        self::F_FOUND_ON_BILLING  => false,
+                        self::F_FOUND_SEARCHED_ON => 'Templates (by [' . $template[TSAbonTmpl::F_TEMPLATE] . '])',
+                        self::F_FOUND_BY          => self::FOUND_BY_TEMPLATE,
+                    ];
+                }
+            }
+
+            // 3. ID абонента в тексте
+            if ($by_text_id) {
+                $aid_list = $model->get_abon_id_list_from_text($descr);
+                if (count($aid_list) === 1) {
+                    return [
+                        self::F_FOUND_ABON        => $model->get_abon(reset($aid_list)),
+                        self::F_FOUND_ON_BILLING  => false,
+                        self::F_FOUND_SEARCHED_ON => 'on Text Fields',
+                        self::F_FOUND_BY          => self::FOUND_BY_TEXT_ID,
+                    ];
+                }
+                if (count($aid_list) > 1) {
+                    return [
+                        self::F_FOUND_ON_BILLING  => false,
+                        self::F_FOUND_SEARCHED_ON => 'billing (' . $many . ': ' . implode(' | ', $urls($aid_list)) . ')',
+                    ];
+                }
+            }
+
+            // 4. По имени плательщика
+            if ($by_payer_name) {
+                $payer_txt = self::get_payer_from_text($descr);
+                if ($payer_txt !== '') {
+                    $aid_list = $model->get_abon_id_list_by_payer_name($payer_txt);
+                    if ($aid_list) {
+                        $found_rec = [
+                            self::F_FOUND_ON_BILLING  => false,
+                            self::F_FOUND_SEARCHED_ON => 'on Payments (' . __('Found | Найдено | Знайдено') . ': ['
+                                                         . implode(' | ', $urls($aid_list)) . '] by [' . $payer_txt . '])',
+                            self::F_FOUND_AID_LIST    => $urls($aid_list),
+                            self::F_FOUND_TEMPLATE    => $payer_txt,
+                            self::F_FOUND_BY          => self::FOUND_BY_PAYER_NAME,
+                        ];
+                        if (count($aid_list) === 1) {
+                            $found_rec[self::F_FOUND_ABON] = $model->get_abon(reset($aid_list));
+                        }
+                        return $found_rec;
+                    }
+                }
+            }
+        }
+
+        return [
+            self::F_FOUND_ON_BILLING  => false,
+            self::F_FOUND_SEARCHED_ON => __('Nowhere | Нигде | Ніде'),
+        ];
     }
-
 
 
     /**
@@ -1175,6 +1207,243 @@ class Bank
 
 
 
+    /**
+     * Собирает запись платежа (для внесения в биллинг / сравнения) из банковской транзакции.
+     *
+     * @param array  $statement    Транзакция банка
+     * @param array  $map_fields   Карта полей (Bank::MAP_MONOCARD, MAP_P24ACC, MAP_P24CARD)
+     * @param array  $ppp          Запись ППП
+     * @param string $save_suffix  Суффикс к описанию при сохранении
+     * @return array Поля платежа (Pay::F_*)
+     */
+    public static function make_pay_rec_(array $statement, array $map_fields, array $ppp, string $save_suffix = ''): array
+    {
+        /** Склейка непустых значений полей транзакции */
+        $join = static function (array|string $keys, string $sep) use ($statement): string {
+            return implode($sep, array_filter(
+                array_map(fn($k) => trim((string) ($statement[$k] ?? '')), (array) $keys),
+                fn($v) => $v !== ''
+            ));
+        };
 
+        /** Комиссия */
+        if (!empty($map_fields[self::F_COMISSION_FIELD])) {
+            $comission = (float) ($statement[$map_fields[self::F_COMISSION_FIELD]] ?? 0);
+        } elseif (is_supported_api($ppp, self::API_TYPE_P24_ACC)
+                  && str_contains_array($statement[P24acc::F_OSND] ?? '', App::get_config('bank_comission_texts'))) {
+            $comission = (float) App::get_config('bank_comission_value');
+        } else {
+            $comission = 0.0;
+        }
+
+        $date = $statement[$map_fields[Pay::F_DATE]];
+
+        return [
+            Pay::F_PAY_FAKT    => floatval(get_numeric_part($statement[$map_fields[Pay::F_PAY_FAKT]])),
+            Pay::F_PAY_ACNT    => floatval(get_numeric_part($statement[$map_fields[Pay::F_PAY_ACNT]]) + $comission),
+            Pay::F_REST        => isset($map_fields[Pay::F_REST])
+                                    ? floatval(get_numeric_part($statement[$map_fields[Pay::F_REST]]) + $comission)
+                                    : null,
+            Pay::F_DATE        => is_int($date) ? $date : strtotime($date),
+            // BANK_NO: для массива полей значения склеиваются без разделителя
+            Pay::F_BANK_NO     => is_array($map_fields[Pay::F_BANK_NO])
+                                    ? $join($map_fields[Pay::F_BANK_NO], '')
+                                    : $statement[$map_fields[Pay::F_BANK_NO]],
+            Pay::F_TYPE_ID     => Pay::TYPE_MONEY,
+            Pay::F_AGENT_ID    => App::get_user_id(),
+            Pay::F_PPP_ID      => $ppp[Ppp::F_ID],
+            Pay::F_DESCRIPTION => $join($map_fields[Pay::F_DESCRIPTION], ' | '),
+            Pay::F_SAVE_DESCR_SUFFIX => $save_suffix,
+        ];
+    }
+    
+
+
+    /**
+     * Формирует запись о платеже (pay record) на основе строки выписки.
+     *
+     * Метод извлекает и нормализует значения полей транзакции согласно карте
+     * соответствия $map_fields, вычисляет комиссию и возвращает ассоциативный
+     * массив, готовый для сохранения в сущность Pay.
+     *
+     * Логика вычисления комиссии (по приоритету):
+     *  1. Если в $map_fields задано поле self::F_COMISSION_FIELD и в $statement
+     *     есть его значение — берётся оно (приводится к float).
+     *  2. Иначе, если $ppp поддерживает API self::API_TYPE_P24_ACC и поле
+     *     P24acc::F_OSND в $statement содержит любой из текстов
+     *     App::get_config('bank_comission_texts') — берётся
+     *     App::get_config('bank_comission_value').
+     *  3. Иначе комиссия = 0.0.
+     *
+     * Комиссия прибавляется к F_PAY_ACNT и F_REST (если F_REST задан
+     * в $map_fields), но НЕ к F_PAY_FAKT.
+     *
+     * Особенности полей:
+     *  - F_PAY_FAKT, F_PAY_ACNT, F_REST — числовая часть через get_numeric_part();
+     *    если извлечь число не удалось (null) — бросается InvalidArgumentException.
+     *  - F_DATE — unixtimestamp; принимается int или числовая строка. Нечисловое
+     *    значение — InvalidArgumentException.
+     *  - F_BANK_NO — строка. Если в $map_fields это массив ключей, значения
+     *    склеиваются БЕЗ разделителя; иначе берётся значение по одному ключу
+     *    с trim().
+     *  - F_DESCRIPTION — значения склеиваются через ' | ', пустые отбрасываются.
+     *  - F_REST — null, если поле отсутствует в $map_fields.
+     *  - F_TYPE_ID всегда Pay::TYPE_MONEY.
+     *  - F_AGENT_ID — App::get_user_id().
+     *  - F_PPP_ID — из $ppp[Ppp::F_ID].
+     *  - F_SAVE_DESCR_SUFFIX — переданный $save_suffix.
+     *
+     * Обязательные поля выписки (проверяются через array_key_exists):
+     * F_DATE, F_PAY_FAKT, F_PAY_ACNT, F_BANK_NO, F_DESCRIPTION
+     * (+ F_REST, если задан в $map_fields). Отсутствие любого из них —
+     * ошибка конфигурации обработки платежей; метод бросает исключение
+     * с перечнем всех отсутствующих полей сразу.
+     *
+     * @param array<string, mixed> $statement   Ассоциативный массив — строка выписки
+     *                                          (исходные данные транзакции).
+     * @param array<string, string|list<string>> $map_fields
+     *                                          Карта соответствия: ключ — константа поля Pay
+     *                                          (например, Pay::F_DATE), значение — ключ (или
+     *                                          массив ключей) в $statement.
+     * @param array<string, mixed> $ppp         Данные ППП; должен содержать ключ Ppp::F_ID.
+     * @param string $save_suffix               Суффикс, добавляемый к описанию при сохранении.
+     *
+     * @return array<string, mixed> Поля записи Pay:
+     *  - Pay::F_PAY_FAKT    => float
+     *  - Pay::F_PAY_ACNT    => float  (сумма + комиссия)
+     *  - Pay::F_REST        => float|null (сумма + комиссия, либо null)
+     *  - Pay::F_DATE        => int    (unixtimestamp)
+     *  - Pay::F_BANK_NO     => string (склейка без разделителя либо trim значения)
+     *  - Pay::F_TYPE_ID     => int    (Pay::TYPE_MONEY)
+     *  - Pay::F_AGENT_ID    => int|string (App::get_user_id())
+     *  - Pay::F_PPP_ID      => mixed  ($ppp[Ppp::F_ID])
+     *  - Pay::F_DESCRIPTION => string (склейка через ' | ')
+     *  - Pay::F_SAVE_DESCR_SUFFIX => string
+     *
+     * @throws \InvalidArgumentException
+     *  - если в $statement отсутствуют обязательные поля (перечисляются все сразу);
+     *  - если get_numeric_part() не смог извлечь число из суммы;
+     *  - если значение F_DATE не является unixtimestamp.
+     *
+     * @see Pay
+     * @see Ppp
+     * @see P24acc
+     */
+    public static function make_pay_rec(
+        array $statement,
+        array $map_fields,
+        array $ppp,
+        string $save_suffix = ''
+    ): array {
+        /** Склейка непустых значений полей транзакции */
+        $join = static function (array $keys, string $sep) use ($statement): string {
+            return implode($sep, array_filter(
+                array_map(fn($k) => trim((string) ($statement[$k] ?? '')), $keys),
+                fn($v) => $v !== ''
+            ));
+        };
+
+        /**
+         * Проверка наличия обязательных ключей в $statement по карте $map_fields.
+         * Отсутствие — ошибка конфигурации обработки платежей, тихо обходить нельзя.
+         *
+         * @param list<string> $fieldKeys список ключей $map_fields (константы Pay::F_*)
+         * @throws \InvalidArgumentException если в $statement нет соответствующего поля
+         */
+        $assert_present = static function (array $fieldKeys) use ($statement, $map_fields): void {
+            $missing = [];
+            foreach ($fieldKeys as $fieldKey) {
+                $stmtKey = $map_fields[$fieldKey] ?? null;
+                if (is_array($stmtKey)) {
+                    foreach ($stmtKey as $k) {
+                        if (!array_key_exists($k, $statement)) {
+                            $missing[] = "{$fieldKey} -> {$k}";
+                        }
+                    }
+                } elseif ($stmtKey === null || !array_key_exists($stmtKey, $statement)) {
+                    $missing[] = "{$fieldKey} -> " . var_export($stmtKey, true);
+                }
+            }
+            if ($missing) {
+                throw new \InvalidArgumentException(
+                    'make_pay_rec: отсутствуют обязательные поля выписки: ' . implode(', ', $missing)
+                );
+            }
+        };
+
+        /** Обязательные поля выписки */
+        $assert_present([
+            Pay::F_DATE,
+            Pay::F_PAY_FAKT,
+            Pay::F_PAY_ACNT,
+            Pay::F_BANK_NO,
+        ]);
+
+        /**
+         * Числовая часть поля выписки. null от get_numeric_part() — ошибка данных.
+         *
+         * @throws \InvalidArgumentException
+         */
+        $numeric = static function (string $fieldKey) use ($statement, $map_fields): float {
+            $stmtKey = $map_fields[$fieldKey];
+            $raw     = (string) ($statement[$stmtKey] ?? '');
+            $value   = get_numeric_part($raw);
+            if ($value === null) {
+                throw new \InvalidArgumentException(
+                    "make_pay_rec: не удалось извлечь число из поля {$fieldKey} ({$stmtKey}) = "
+                    . var_export($raw, true)
+                );
+            }
+            return $value;
+        };
+
+        /** Комиссия */
+        if (!empty($map_fields[self::F_COMISSION_FIELD])) {
+            $commission = (float) ($statement[$map_fields[self::F_COMISSION_FIELD]] ?? 0);
+        } elseif (
+            is_supported_api($ppp, self::API_TYPE_P24_ACC)
+            && str_contains_array($statement[P24acc::F_OSND] ?? '', App::get_config('bank_comission_texts'))
+        ) {
+            $commission = (float) App::get_config('bank_comission_value');
+        } else {
+            $commission = 0.0;
+        }
+
+        /** $date — unixtimestamp (int или числовая строка) */
+        $dateRaw = $statement[$map_fields[Pay::F_DATE]];
+        if (is_int($dateRaw)) {
+            $date = $dateRaw;
+        } elseif (is_numeric($dateRaw)) {
+            $date = (int) $dateRaw;
+        } else {
+            $date = strtotime((string) $dateRaw);
+            if ($date === false) {
+                throw new \InvalidArgumentException(
+                    'make_pay_rec: не удалось распознать дату: ' . var_export($dateRaw, true)
+                );
+            }
+        }        
+
+        /** BANK_NO — строка; для массива ключей склейка без разделителя, иначе trim() */
+        $bankNo = is_array($map_fields[Pay::F_BANK_NO])
+            ? $join($map_fields[Pay::F_BANK_NO], '')
+            : trim((string) $statement[$map_fields[Pay::F_BANK_NO]]);
+
+        return [
+            Pay::F_PAY_FAKT    => $numeric(Pay::F_PAY_FAKT),
+            Pay::F_PAY_ACNT    => $numeric(Pay::F_PAY_ACNT) + $commission,
+            Pay::F_REST        => isset($map_fields[Pay::F_REST])
+                                    ? $numeric(Pay::F_REST) + $commission
+                                    : null,
+            Pay::F_DATE        => $date,
+            Pay::F_BANK_NO     => $bankNo,
+            Pay::F_TYPE_ID     => Pay::TYPE_MONEY,
+            Pay::F_AGENT_ID    => App::get_user_id(),
+            Pay::F_PPP_ID      => $ppp[Ppp::F_ID],
+            Pay::F_DESCRIPTION => $join((array) $map_fields[Pay::F_DESCRIPTION], ' | '),
+            Pay::F_SAVE_DESCR_SUFFIX => $save_suffix,
+        ];
+    }    
+    
 
 }

@@ -16,6 +16,7 @@ namespace billing\core;
 use billing\core\base\Lang;
 use billing\core\MsgQueue;
 use billing\core\MsgType;
+use billing\core\base\Controller;
 use app\controllers\AppBaseController;
 use app\models\AuthModel;
 use app\widgets\LangSelector\LangSelector;
@@ -35,7 +36,12 @@ class App {
     public static AuthModel $auth;
 
     public function __construct() {
-        session_start();
+        
+        // ✅ Запускаем сессию только если не запущена
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        
         self::$app = Registry::instance();
         self::$auth = new AuthModel();
         ThemeSelector::init();
@@ -109,21 +115,21 @@ class App {
     
     
     
-    static function desireAutch() {
+    static function ensureAutch() {
         if (!self::isAuth()) {
             MsgQueue::msg(MsgType::ERROR_AUTO, __('Please log in | Авторизуйтесь, пожалуйста | Авторизуйтесь, будь ласка'));
-            AppBaseController::log_unauthorize();
+            Controller::log_unauthorize();
             redirect(Auth::URI_LOGIN);
         }
     }
     
     
     
-    static function desireRight(bool $can, string $msg = '') {
+    static function ensureRight(bool $can, string $msg = '') {
         if (!$can) {
             if (empty($msg)) {$msg = __('No rights | Нет прав | Немає прав'); }
             MsgQueue::msg(MsgType::ERROR_AUTO, $msg);
-            AppBaseController::log_no_rights();
+            Controller::log_no_rights();
             redirect();
         }
     }

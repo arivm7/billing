@@ -1204,6 +1204,16 @@ class P24acc {
             $s = "Следующая транзакция: ".($followId ? $followId : "нет")."<br>\n";
             MsgQueue::msg(MsgType::INFO, $s);
         } while ($arr['exist_next_page'] && ($iteration < App::get_config('bank_get_iteration_max')));
+        
+        /**
+         * Сортировка транзакций по убыванию даты (сначала новые)
+         */
+        usort($transactions, function ($a, $b) {
+            $ta = strtotime($a[P24acc::F_DATE_TIME_DAT_OD_TIM_P] ?? '');
+            $tb = strtotime($b[P24acc::F_DATE_TIME_DAT_OD_TIM_P] ?? '');
+            return $tb <=> $ta;
+        });
+        
         return $transactions;
     }
 

@@ -84,5 +84,5 @@ Lang::load_inc(__FILE__);
     <a href='?<?= Bank::F_GET_DATE1_TS ?>=<?= $d1_ts ?>&<?= Bank::F_GET_DATE2_TS ?>=<?= $d2_ts ?>'><?= $d1_str ?> -- <?= $d2_str ?></a> &nbsp;&nbsp;|&nbsp;&nbsp;
     <a href='<?= Bank::URI_GET ?>/<?= $ppp[Ppp::F_ID] ?>'>Сейчас</a> &nbsp;&nbsp;|
     <hr>
-    <a class="text text-end mb-2" href='https://prev.ri.net.ua/ab_templates.php?ppp_id=<?=$ppp[Ppp::F_ID]?>' target=_blank>Редактирование абонентских шаблонов</a> | 
+    <a class="text text-end mb-2" href='/template?ppp_id=<?=$ppp[Ppp::F_ID]?>' target=_blank>Редактирование абонентских шаблонов</a> | 
 </div>

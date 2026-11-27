@@ -120,6 +120,7 @@ class AclController extends AppBaseController
         ];
 
         $this->renderEdit($record, true);
+        $this->view = 'edit';
     }
 
     public function editAction(): void
@@ -134,6 +135,7 @@ class AclController extends AppBaseController
 
         $record = $this->db->getAclRecordById($id);
         $this->renderEdit($record ?? [], false);
+        $this->view = 'edit';
     }
 
     private function renderEdit(array $record, bool $isNew): void
@@ -155,7 +157,6 @@ class AclController extends AppBaseController
             'tp_list' => $this->db->get_my_tp_list(App::get_user_id(), null, 0),
         ]);
         View::setMeta(title: $title);
-        $this->view = 'edit';
     }
 
     public function saveAction(): void

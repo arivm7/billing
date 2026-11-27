@@ -132,7 +132,7 @@ class ApiController extends AppBaseController {
                             foreach ($ip_on_mik_abon_list as $ip_abon_rec) {
                                 $t[] = [
                                     'ip_stat'   =>  Api::get_status_ip_from_abon_rec($ip_abon_rec),
-                                    'ip'        =>  paint($ip_abon_rec[Mik::F_LIST_ADDRESS], color: (has_enabled_rec($ip_abon_rec) ? GREEN : GRAY), face: 'monospace'),
+                                    'ip'        =>  paint($ip_abon_rec[Mik::F_LIST_IP], color: (has_enabled_rec($ip_abon_rec) ? GREEN : GRAY), face: 'monospace'),
                                     'comment'   =>  get_str_cut($ip_abon_rec[Mik::F_LIST_COMMENT]),
                                     'act'       =>  "<a href=/api_run.php"
                                                     . "?cmd=set_price_apply_net_ip"
@@ -279,7 +279,7 @@ class ApiController extends AppBaseController {
         }
 
         $bill_rec[Api::BILL_TP] = $this->db->get_tp($tp_id);
-        $bill_rec[Api::BILL_PA_LIST] = $this->db->get_prices_apply_by_tp($tp_id);
+        $bill_rec[Api::BILL_PA_LIST] = $this->db->get_pa_by_tp($tp_id);
 
         $mik = Api::tp_connector(tp: $bill_rec[Api::BILL_TP]);
         if ($mik === false) {

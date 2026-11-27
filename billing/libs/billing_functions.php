@@ -44,10 +44,10 @@ enum PAStatus: int  {
     case PAUSE_TODAY    = 0b00100000;
     case PAUSE          = 0b00010000;
     case CLOSED         = 0b00001000;
-    case INACTIVE       = self::PAUSE->value                                             | self::PAUSE_TODAY->value;
-    case ACTIVE         =                     self::CURRENT->value | self::FUTURE->value;
- // case ACTIVE_NOW     =                     self::CURRENT->value                       | self::PAUSE_TODAY->value;
-    case ACTIVE_TODAY   =                     self::CURRENT->value | self::FUTURE->value | self::PAUSE_TODAY->value;
+    case INACTIVE       = self::PAUSE->value                       | self::FUTURE->value;
+    case ACTIVE         =                     self::CURRENT->value | self::FUTURE->value | self::PAUSE_TODAY->value;
+//  case ACTIVE_NOW     =                     self::CURRENT->value                       | self::PAUSE_TODAY->value;
+    case ACTIVE_TODAY   =                     self::CURRENT->value                       | self::PAUSE_TODAY->value;
 }
 
 
@@ -201,5 +201,74 @@ function update_rest_fields(array &$rest, int $today = NA): void {
         );
 }
 
+
+
+/**
+ * Генерирует название прайса из цен
+ *
+ * Формат:
+ * - Если есть оплата за день: "D-{PPDA*30}" (например, D-0150)
+ * - Если есть оплата за месяц: "M-{PPM}" (например, M-0100)
+ * - Если оба: "D-{PPDA*30} M-{PPM}" (например, D-0150 M-0100)
+ * - Если ни одного: пустая строка
+ *
+ * @param float $ppd Оплата за день (pay_per_day)
+ * @param float $ppm Оплата за месяц (pay_per_month)
+ * @return string Сгенерированное название
+ */
+function price_generate_title(float $ppd, float $ppm): string
+{
+    $parts = [];
+
+    // Оплата за день (сумма за 30 дней)
+    if ($ppd > 0) {
+        $parts[] = 'D-' . sprintf('%04d', round($ppd * 30));
+    } elseif ($ppd < 0) {
+        $parts[] = 'D-' . sprintf('%04d', round($ppd * 30));
+    }
+
+    // Оплата за месяц
+    if ($ppm > 0) {
+        $parts[] = 'M-' . sprintf('%04d', round($ppm));
+    } elseif ($ppm < 0) {
+        $parts[] = 'M-' . sprintf('%04d', round($ppm));
+    }
+
+    return trim(implode(' ', $parts));
+}
+
+
+
+/**
+ * Генерирует описание прайса из цен
+ *
+ * Формат:
+ * - "10.00 грн/доб (300 грн/30 діб)" — если есть оплата за день
+ * - "700 грн/міс (~23.33 грн/добу)" — если есть оплата за месяц
+ * - Оба описания через пробел, если есть оба
+ * - Если ни одного: пустая строка
+ *
+ * @param float $ppd Оплата за день (pay_per_day)
+ * @param float $ppm Оплата за месяц (pay_per_month)
+ * @return string Сгенерированное описание
+ */
+function price_generate_description(float $ppd, float $ppm): string
+{
+    $parts = [];
+
+    if ($ppd > 0) {
+        $parts[] = sprintf('%.2f', $ppd) . ' грн/доб (' . round($ppd * 30) . ' грн/30 діб)';
+    } elseif ($ppd < 0) {
+        $parts[] = sprintf('%.2f', $ppd) . ' грн/доб (' . round($ppd * 30) . ' грн/30 діб)';
+    }
+
+    if ($ppm > 0) {
+        $parts[] = sprintf('%.2f', $ppm) . ' грн/міс (~' . sprintf('%.2f', $ppm / 30) . ' грн/добу)';
+    } elseif ($ppm < 0) {
+        $parts[] = sprintf('%.2f', $ppm) . ' грн/міс (~' . sprintf('%.2f', $ppm / 30) . ' грн/добу)';
+    }
+
+    return trim(implode(' ', $parts));
+}
 
 

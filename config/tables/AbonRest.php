@@ -35,6 +35,8 @@ class AbonRest {
     const F_SUM_COST = 'sum_cost';  // Сумма начислений за услуги price_apply
     const F_SUM_PPMA = 'sum_PPMA';  //
     const F_SUM_PPDA = 'sum_PPDA';  //
+    const F_MODIFIED = 'modified';  //
+    
 
     /*
      * Рассчетные поля

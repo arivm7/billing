@@ -49,18 +49,29 @@ class Cache {
      * @return true | false
      */
     public function set(string $key, mixed $data, int $seconds = TIME_CACHE): bool {
-
         $file_name = $this->get_file_name($key);
-        $content['data'] = $data;
-        $content['end_time'] = time() + $seconds;
+        $tmp_file  = $file_name . '.' . uniqid('', true);
 
-        if (file_put_contents($file_name, serialize($content))) {
-            return true;
-        } else {
+        $content = [
+            'data'     => $data,
+            'end_time' => time() + $seconds,
+        ];
+
+        // Сначала пишем во временный файл
+        if (@file_put_contents($tmp_file, serialize($content)) === false) {
+            @unlink($tmp_file);
             return false;
         }
-    }
 
+        // Потом атомарно подменяем целевой файл
+        if (!@rename($tmp_file, $file_name)) {
+            @unlink($tmp_file);
+            return false;
+        }
+
+        return true;
+    }
+    
 
 
     /**
@@ -69,21 +80,37 @@ class Cache {
      * @return mixed | false
      */
     public function get(string $key): mixed {
-
         $file_name = $this->get_file_name($key);
-        if (file_exists($file_name)) {
-            $content = unserialize(file_get_contents($file_name));
-            if (time() <= $content['end_time']) {
-                return $content['data'];
-            } else {
-                unlink($file_name);
-            }
+
+        if (!file_exists($file_name)) {
+            return false;
         }
-        return false;
+
+        $raw = @file_get_contents($file_name);
+        if ($raw === false) {
+            return false;
+        }
+
+        // Подавляем warning от unserialize и проверяем результат
+        $content = @unserialize($raw);
+
+        // unserialize вернул false или не массив — кэш битый
+        if (!is_array($content) || !isset($content['end_time'], $content['data'])) {
+            @unlink($file_name);
+            return false;
+        }
+
+        // Кэш просрочен
+        if (time() > $content['end_time']) {
+            @unlink($file_name);
+            return false;
+        }
+
+        return $content['data'];
     }
+    
 
-
-
+    
     /**
      * Удаляет файл кэша с диска
      * @param string $key
@@ -92,8 +119,9 @@ class Cache {
     public function delete(string $key): void {
         $file_name = $this->get_file_name($key);
         if (file_exists($file_name)) {
-            unlink($file_name);
+            @unlink($file_name);
         }
     }
+    
 
 }

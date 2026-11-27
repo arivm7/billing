@@ -49,7 +49,7 @@ const ACTION_PAUSED              = 'PAUSED';              // постановк�
 /**
  * Ширина колонки "адрес"
  */
-const MAX_WIDTH_STR = 50;
+const STR_ADDRES_MAX_WIDTH = 50;
 
 
 /**
@@ -86,6 +86,11 @@ function decide_action(array $abon_data): string
  * Административное уведомление администратора об ошибках или изменениях параметров абонента или услуги.
  * Получает данные абонента, если таковые есть, и текстовое сообщение, которое нужно отправить администратору.
  * Обычно это лог ошибки работы базы или лог действия изменения статуса абонента.
+ * 
+ * @param array|null $abon_data
+ * @param string $log_text
+ * @param string $log_send
+ * @return bool
  */
 function notify_admin(?array $abon_data, string $log_text, string &$log_send = ''): bool
 {
@@ -108,12 +113,23 @@ function notify_admin(?array $abon_data, string $log_text, string &$log_send = '
             . "\n"
             . $log_text;
     
-    $as_html = false;
+    $body_html = 
+            '<h1><font size=3 color=BLUE>RI-BILLING</font></h1>' . "\n"
+            . ($abon_data
+                ? url_abon_form($abon_data[Abon::F_ABON_ID], false) . ' | ' . $abon_data[Abon::F_ADDRESS] . "<br>\n" 
+                    . __('Operations with the subscriber’s personal account and connected services | Операции с лицевым счётом абонента и подключёнными услугами | Операції з особовим рахунком абонента та підключеними послугами')
+                :   __('Error in auto shutdown script | Ошибка в работе скрипта автоотключения | Помилка роботи скрипта автовідключення')
+              ) . "<br>\n"
+            . "<br>\n"
+            . "<pre>" . $log_text . "</pre>";
+    
+    $as_html = true;
     
     return EmailController::send(
             to: $to,
             subject: $subject,
             body_text: $body_text,
+            body_html: $body_html,
             as_html: $as_html,
             log: $log_send
         );
@@ -223,7 +239,7 @@ function log_action(string $msg, string $log_filename): void
  * Очистка и подготовка адреса для колонки фиксированной ширины
  * (перенесено без изменений из исходного скрипта).
  */
-function clean_address(string $address): string
+function prepare_address(string $address): string
 {
     $address = html_entity_decode($address);
     $address = str_replace(search: '"', replace: "`", subject: $address);
@@ -231,10 +247,10 @@ function clean_address(string $address): string
     $address = str_replace(search: "<", replace: "`", subject: $address);
     $address = str_replace(search: ">", replace: "`", subject: $address);
 
-    if (iconv_strlen($address, "UTF-8") > MAX_WIDTH_STR) {
-        $address = "<" . mb_substr($address, -(MAX_WIDTH_STR - 1), MAX_WIDTH_STR - 1);
+    if (iconv_strlen($address, "UTF-8") > STR_ADDRES_MAX_WIDTH) {
+        $address = "<" . mb_substr($address, -(STR_ADDRES_MAX_WIDTH - 1), STR_ADDRES_MAX_WIDTH - 1);
     } else {
-        while (iconv_strlen($address, "UTF-8") < MAX_WIDTH_STR) {
+        while (iconv_strlen($address, "UTF-8") < STR_ADDRES_MAX_WIDTH) {
             $address .= " ";
         }
     }
@@ -245,9 +261,9 @@ function clean_address(string $address): string
 function print_table_header(): void
 {
     echo ""
-        . ".------------" . str_repeat("-", MAX_WIDTH_STR)              . "-.-------.-----------.---------.--------------.\n"
-        . "|  abon_id | " . sprintf("%-".MAX_WIDTH_STR."s", "Адрес") . "      | PP01A | Опл. дней | граница |   действие   |\n"
-        . "|----------|-" . str_repeat("-", MAX_WIDTH_STR)              . "-|-------|-----------|---------|--------------|\n";
+        . ".------------" . str_repeat("-", STR_ADDRES_MAX_WIDTH)              . "-.-------.-----------.---------.--------------.\n"
+        . "|  abon_id | " . sprintf("%-".STR_ADDRES_MAX_WIDTH."s", "Адрес") . "      | PP01A | Опл. дней | граница |   действие   |\n"
+        . "|----------|-" . str_repeat("-", STR_ADDRES_MAX_WIDTH)              . "-|-------|-----------|---------|--------------|\n";
 }
 
 
@@ -260,7 +276,7 @@ function print_table_header(): void
 function print_abon_row(array $abon_data): void
 {
     echo "| " . sprintf('%8d', $abon_data['abon_id']) . " | "
-       . sprintf("%-".MAX_WIDTH_STR."s", $abon_data['address']) . " | "
+       . sprintf("%-".STR_ADDRES_MAX_WIDTH."s", $abon_data['address']) . " | "
        . sprintf('%5.2f', $abon_data['sum_pp01a']) . " | "
        . sprintf('%9.2f', $abon_data['prepayed']) . " | "
        . sprintf('%7d', $abon_data['duty_max_off']) . " | "
@@ -272,7 +288,7 @@ function print_abon_row(array $abon_data): void
 function print_table_footer(): void
 {
     echo ""
-        . " ---------- -" . str_repeat("-", MAX_WIDTH_STR)              . "- ------- ----------- --------- -------------- \n\n";
+        . " ---------- -" . str_repeat("-", STR_ADDRES_MAX_WIDTH)              . "- ------- ----------- --------- -------------- \n\n";
 }
 
 
@@ -361,7 +377,7 @@ print_table_header();
 
 foreach ($alist as $abon_row) {
     $abon_id = (int) $abon_row[Abon::F_ABON_ID];
-    $address = clean_address((string) ($abon_row[Abon::F_ADDRESS] ?? ''));
+    $address = prepare_address((string) ($abon_row[Abon::F_ADDRESS] ?? ''));
 
     /**
      * Обновление остатков — только для текущего абонента.
@@ -375,7 +391,7 @@ foreach ($alist as $abon_row) {
          */
         $rest_update_ok = $model->update_abon_rest_all($abon_id);
         if (!$rest_update_ok) {
-            $msg = "| " . sprintf('%8d', $abon_id) . " | " . sprintf("%-".MAX_WIDTH_STR."s", $address) . " | "
+            $msg = "| " . sprintf('%8d', $abon_id) . " | " . sprintf("%-".STR_ADDRES_MAX_WIDTH."s", $address) . " | "
                 . 'REST: Ошибка обновления остатков для абонента ' . "\n";
             echo $msg;
             $notify_log = '';
@@ -388,7 +404,7 @@ foreach ($alist as $abon_row) {
         $rest = $model->get_abon_rest($abon_id);
         
     } catch (Exception $exc) {
-        $msg = "| " . sprintf('%8d', $abon_id) . " | " . sprintf("%-".MAX_WIDTH_STR."s", $address) . " | "
+        $msg = "| " . sprintf('%8d', $abon_id) . " | " . sprintf("%-".STR_ADDRES_MAX_WIDTH."s", $address) . " | "
             . 'Ошибка обращения к базе ' . "\n"
             . $exc->getMessage() . "\n"
             . print_r($exc->getTraceAsString(), true);

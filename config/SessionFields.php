@@ -24,14 +24,14 @@ namespace config;
 
 class SessionFields {
 
-    public const ERROR        = 'error';
-    public const ERROR_AUTO   = 'error_auto';
-    public const SUCCESS      = 'success';
-    public const SUCCESS_AUTO = 'success_auto';
-    public const INFO         = 'info';
-    public const INFO_AUTO    = 'info_auto';
-    public const WARNING      = 'warning';
-    public const WARNING_AUTO = 'warning_auto';
+    public const ERROR        = 'ERROR';
+    public const ERROR_AUTO   = 'ERROR_AUTO';
+    public const SUCCESS      = 'SUCCESS';
+    public const SUCCESS_AUTO = 'SUCCESS_AUTO';
+    public const INFO         = 'INFO';
+    public const INFO_AUTO    = 'INFO_AUTO';
+    public const WARNING      = 'WARNING';
+    public const WARNING_AUTO = 'WARNING_AUTO';
 
     public const INFO_TIMEOUT    =  5000; // ms
     public const ERROR_TIMEOUT   = 10000; // ms

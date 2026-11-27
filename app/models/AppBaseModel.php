@@ -74,7 +74,7 @@ class AppBaseModel extends Model
      * @param int $id
      * @return array
      */
-    public function get_price(int $id): array {
+    public function get_price(int $id): array|null {
         if (!array_key_exists($id, self::$CASHE_PRICE_LIST)) {
             self::$CASHE_PRICE_LIST[$id] = $this->get_row_by_id(Price::TABLE, $id, Price::F_ID);
         }
@@ -83,7 +83,7 @@ class AppBaseModel extends Model
 
 
 
-    public function get_prices(int|null $tp_id = null, bool $include_null = true): array {
+    public function get_prices_(int|null $tp_id = null, bool $include_null = true): array {
         if (!is_null($tp_id)) {
             $list1 = $this->get_rows_by_sql("SELECT * FROM `prices` WHERE `active` AND (`tp_id` = {$tp_id})");
         } else {
@@ -98,9 +98,49 @@ class AppBaseModel extends Model
 
         return array_merge($list1, $list2);
     }
+    
 
 
+    /**
+     * Возвращает список прайсов с возможностью фильтрации по ТП, активности и сортировки
+     *
+     * @param int|null $tp_id ID технической площадки (null — фильтр не применяется)
+     * @param string|null $order_by Строка сортировки (например, "title ASC", "id DESC")
+     *                                Если null — сортировка не применяется
+     * @param bool|int|null $has_active Фильтр по активности:
+     *                                   - true (1) — только активные
+     *                                   - false (0) — только отключённые
+     *                                   - null — все прайсы (фильтр не применяется)
+     * @return array Массив прайсов
+     */
+    public function get_prices(int|null $tp_id = null, string|null $order_by = Price::ORDER_BY_AUTO_ASC, null|bool|int $has_active = null): array
+    {
+        $where = "1";
 
+        // Фильтр по активности
+        if ($has_active !== null) {
+            $where .= " AND `" . Price::F_ACTIVE . "` = " . ((bool)$has_active ? '1' : '0');
+        }
+
+        // Фильтр по технической площадке
+        if (!is_null($tp_id)) {
+            $tp_id = (int)$tp_id;
+            $where .= " AND (`" . Price::F_TP_ID . "` = {$tp_id} OR `" . Price::F_TP_ID . "` IS NULL)";
+        }
+        
+        // Валидация сортировки
+        if ($order_by !== null && !in_array($order_by, Price::ALLOWED_ORDER_BY, true)) {
+            $order_by = Price::ORDER_BY_AUTO_ASC;
+        }
+
+        // Сортировка
+        $order = !empty($order_by) ? " ORDER BY {$order_by}" : '';
+
+        return $this->get_rows_by_sql("SELECT * FROM `prices` WHERE {$where} {$order}");
+    }
+    
+    
+    
     public function get_id_vector(string $sql) {
         return $this->query(sql: $sql, fetchVector: 0);
     }
@@ -234,63 +274,6 @@ class AppBaseModel extends Model
     }
 
 
-    /**
-     * Возвращает SQL-запрос для получения списка ТП.
-     * Если указан $user_id, то, список ТП принадлежащих этому пользователю.
-     * Если указан $id_list, то список ТП из этого списка.
-     * Если не укзанны ни $user_id ни $id_list, то в качестве $user_id берётся ID текущего авторизованного пользователя.
-     * @param int|null $user_id
-     * @param array|null $id_list
-     * @param int|null $status
-     * @param int|null $deleted
-     * @param int|null $managed
-     * @param int|null $rang
-     * @return string
-     */
-    public function get_sql_tp_list(
-            int|null    $user_id = null,    // Вернуть список для указанного пользователя из TSUserTp::TABLE
-            array|null  $id_list = null,    // Массив со списком нужных ТП
-            int|null    $status  = null,    // 1 — Работает, 0 — Отключен
-            int|null    $deleted = null,    // 1 — ТП демонтирована, 0 — Можно вернуть в работу
-            int|null    $managed = null,    // 1 — Управляемая (Mik)
-            int|null    $rang    = null     // 1 — Абонентский узел. 2 — AP...
-            ): string
-    {
-        if (empty($user_id) && empty($id_list)) {
-            $user_id = App::get_user_id();
-        }
-
-        if (!is_null($id_list)) {
-            return "SELECT "
-                    . "* "
-                    . "FROM `".TP::TABLE."` "
-                    . "WHERE "
-                    . "`".TP::F_ID."` IN (".implode(",", $id_list).") "
-                    . (is_null($status)  ? "" : "AND (`".TP::F_ACTIVE."` = {$status}) ")
-                    . (is_null($deleted) ? "" : "AND (`".TP::F_DELETED."` = {$deleted}) ")
-                    . (is_null($managed) ? "" : "AND (`".TP::F_IS_MANAGED."` = {$managed}) ")
-                    . (is_null($rang)    ? "" : "AND (`".TP::F_RANG_ID."` = {$rang}) ")
-                    . "ORDER BY `status` DESC, `deleted` ASC, `title` ASC";
-        }
-        
-        if (!is_null($user_id)) {
-            return "SELECT "
-                    . "* "
-                    . "FROM `".TP::TABLE."` "
-                    . "WHERE "
-                    . "`".TP::F_ID."` IN (SELECT `".TSUserTp::F_TP_ID."` FROM `".TSUserTp::TABLE."` WHERE `".TSUserTp::F_USER_ID."` = {$user_id}) "
-                    . (is_null($status)  ? "" : "AND (`".TP::F_ACTIVE."` = {$status}) ")
-                    . (is_null($deleted) ? "" : "AND (`".TP::F_DELETED."` = {$deleted}) ")
-                    . (is_null($managed) ? "" : "AND (`".TP::F_IS_MANAGED."` = {$managed}) ")
-                    . (is_null($rang)    ? "" : "AND (`".TP::F_RANG_ID."` = {$rang}) ")
-                    . "ORDER BY `".TP::F_ACTIVE."` DESC, `".TP::F_DELETED."` ASC, `".TP::F_TITLE."` ASC";
-        }
-
-        throw new \Exception("Не указан user_id, или не удалось его получить, и не указан id_list.");
-    }
-
-
-    
 
     /**
      * Проверяет, является ли указанный прайсовый фрагмент последним днём действия
@@ -487,9 +470,21 @@ class AppBaseModel extends Model
 
 
 
-    public function url_price_form(int $price_id, bool $has_img = true, int $icon_width = 22, int $icon_height = 22, string $target = "_self"): string {
+    public function url_price_form(int $price_id, bool $has_img = true, bool $has_text = true, int $icon_width = 22, int $icon_height = 22, string $target = "_blank"): string {
         $price = $this->get_price($price_id);
-        return "<a href='/price_form.php?id={$price_id}' title='Редактировать прайс \n[".$price_id."] ".$price['title']."\n{$price['description']}' target={$target}>".($has_img?"<img src=/img/price_edit.png alt='[edit]' width=$icon_width height=$icon_height>":$price['title'])."</a>";
+        return 
+            "<a href='".Price::URI_EDIT."/{$price_id}' "
+          . "title='Редактировать прайс \n[".$price_id."] ".$price['title']."\n{$price['description']}' "
+          . "target={$target}>"
+              . ($has_img
+                    ? "<img src=".Icons::SRC_EDIT_REC." alt='[edit]' width=$icon_width height=$icon_height>" 
+                    : ''
+                )
+              . ($has_text
+                    ? ($has_img ? "&nbsp;"  : '') . $price['title']
+                    : ''
+                )
+          . "</a>";
     }
 
 
@@ -627,7 +622,7 @@ class AppBaseModel extends Model
     public function get_ppp_type_title(int $ppp_id): string {
         $ppp = $this->get_row_by_id(table_name: Ppp::TABLE, field_id: Ppp::F_ID, id_value: $ppp_id);
         $ppp_type = $this->get_row_by_id(table_name: PppType::TABLE, field_id: PppType::F_ID, id_value: $ppp[Ppp::F_TYPE_ID]);
-        return $ppp_type[PppType::F_TITLE[Lang::F_CODE]];
+        return $ppp_type[PppType::F_TITLE[App::lang()]];
     }
 
     
@@ -661,7 +656,7 @@ class AppBaseModel extends Model
      * @param PAStatus $PA_AGE
      * @return array массив прайсовых фрагментов
      */
-    public function get_prices_apply_by_tp(int $tp_id, PAStatus $PA_AGE = PAStatus::ACTIVE_TODAY): array {
+    public function get_pa_by_tp(int $tp_id, PAStatus $PA_AGE = PAStatus::ACTIVE_TODAY): array {
         $pa_list_raw = $this-> get_rows_by_field(
                             table: PA::TABLE,
                             field_name: PA::F_TP_ID,
@@ -694,7 +689,7 @@ class AppBaseModel extends Model
      * @param int $abon_id -- ID абоненета
      * @return array -- список прикрепленных прайсовых фрагментов
      */
-    public function get_prices_apply_by_abon($abon_id): array {
+    public function get_pa_by_abon($abon_id): array {
 
         if (!array_key_exists($abon_id, self::$CACHE_PA_BY_ABON)) {
             //echo "CACHE_PA_BY_ABON - reading...<br>";
@@ -725,6 +720,8 @@ class AppBaseModel extends Model
     }
 
 
+    
+    
     
     
 }

@@ -79,7 +79,7 @@ class TpController extends AppBaseController {
         );
 
         foreach ($tp_list as &$tp_one) {
-            $pa_list = $this->db->get_prices_apply_by_tp(tp_id: $tp_one[TP::F_ID], PA_AGE: PAStatus::ACTIVE_TODAY);
+            $pa_list = $this->db->get_pa_by_tp(tp_id: $tp_one[TP::F_ID], PA_AGE: PAStatus::ACTIVE_TODAY);
             $tp_one[TP::F_COUNT_PA] = count($pa_list);
         }
         unset($tp_one);
@@ -1839,9 +1839,9 @@ class TpController extends AppBaseController {
         foreach ($aclRows as $row) {
             $syncRows[] = [
                 Mik::F_LIST_LIST    => $aclTable[DevAclTable::F_NAME],
-                Mik::F_LIST_ADDRESS => $row[DevAclList::F_ADDRESS],
+                Mik::F_LIST_IP => $row[DevAclList::F_ADDRESS],
                 Mik::F_LIST_COMMENT => $row[DevAclList::F_COMMENT] ?? '',
-                Mik::F_LIST_ENABLED => $row[DevAclList::F_ENABLED] ?? true,
+                Mik::F_LIST_ENA => $row[DevAclList::F_ENABLED] ?? true,
             ];
         }
 
@@ -1955,9 +1955,9 @@ class TpController extends AppBaseController {
                 foreach ($acl_rows as $row) {
                     $sync_rows[] = [
                         Mik::F_LIST_LIST    => $acl_table[DevAclTable::F_NAME],
-                        Mik::F_LIST_ADDRESS => $row[DevAclList::F_ADDRESS],
+                        Mik::F_LIST_IP => $row[DevAclList::F_ADDRESS],
                         Mik::F_LIST_COMMENT => $row[DevAclList::F_COMMENT] ?? '',
-                        Mik::F_LIST_ENABLED => $row[DevAclList::F_ENABLED] ?? true,
+                        Mik::F_LIST_ENA => $row[DevAclList::F_ENABLED] ?? true,
                     ];
                 }
                 
@@ -2034,16 +2034,21 @@ class TpController extends AppBaseController {
             redirect();
         }
 
-        $my_tp_list = $this->db->get_my_tp_id_list();
+        $my_tp_list = $this->db->get_my_tp_id_list(active: null);
         if (!in_array($tp_id, $my_tp_list)) {
             MsgQueue::msg(MsgType::ERROR, __('Alien technical site | Чужая техническяая площадка | Чужий технічний майданчик'));
             redirect();
         }
 
-        $sql = "SELECT COUNT(`" . PA::F_ID . "`) AS COUNT
-                FROM `" . PA::TABLE . "`
-                WHERE `" . PA::F_TP_ID . "` = ?";
-        $countPa = (int) ($this->db->query($sql, [$tp_id], fetchCell: 0) ?: 0);
+//        $sql = "SELECT COUNT(`" . PA::F_ID . "`) AS COUNT
+//                FROM `" . PA::TABLE . "`
+//                WHERE `" . PA::F_TP_ID . "` = ?";
+//        $countPa = (int) ($this->db->query($sql, [$tp_id], fetchCell: 0) ?: 0);
+        $countPa = $this->db->get_count(
+                    table: PA::TABLE, 
+                    where: "`" . PA::F_TP_ID . "`=" . $tp_id, 
+                    field_count: PA::F_ID
+                );
 
         if ($countPa > 0) {
             MsgQueue::msg(MsgType::ERROR, __('It cannot be deleted because there are price fragments connected | Удалить нельзя, поскольку есть подключённые прайсовые фрагменты | Видалити не можна, оскільки є підключені прайсові фрагменти'));
@@ -2426,8 +2431,7 @@ class TpController extends AppBaseController {
                  */
                 $rec[Mik::T_NAT11] = 
                         ($rec['VALIDATE'][PA::TABLE][PA::F_NET_NAT11] 
-                            ? MikrotikDevice::get_nat_11_by_ip(
-                                rules: $dev->get_nat_rules(),
+                            ? $dev->get_nat_11_by_ip(
                                 ip_private: $pa_one[PA::F_NET_IP],
                                 ip_public: $pa_one[PA::F_NET_NAT11])
                             : null
@@ -2528,7 +2532,7 @@ class TpController extends AppBaseController {
         }
 
         $bill_rec[TP::F_BILL_TP] = $this->db->get_tp($tp_id);
-        $bill_rec[TP::F_BILL_PA_LIST] = $this->db->get_prices_apply_by_tp($tp_id);
+        $bill_rec[TP::F_BILL_PA_LIST] = $this->db->get_pa_by_tp($tp_id);
 
         try {
             $dev = new MikrotikDevice(tp: $bill_rec[TP::F_BILL_TP]);

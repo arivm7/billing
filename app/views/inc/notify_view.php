@@ -51,13 +51,6 @@ Lang::load_inc(__FILE__);
         );?>
     <div class='d-flex justify-content-between align-items-center mt-3'>
         <div>
-            <!-- Информационные уведомления -->
-            <?php if (can_add([Module::MOD_NOTICE])) : ?>
-                <a href="<?=Notify::URI_INFO;?>/<?=$abon[Abon::F_ID];?>" 
-                    class="btn btn-outline-info btn-sm me-1" target="_self" 
-                    title="<?= __('List of Information messages | Список информационных сообщений | Список інформаційних повідомлень'); ?>"
-                    ><span class="fw-bold">SMS</span> <?= __('Informers'); ?></a>
-            <?php endif; ?>
             <!-- Все уведомления -->
             <?php if (can_add([Module::MOD_NOTICE])) : ?>
                 <a href="<?=Notify::URI_LIST;?>/<?=$abon[Abon::F_ID];?>" 

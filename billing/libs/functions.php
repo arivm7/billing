@@ -28,6 +28,7 @@ use config\tables\Abon;
 use config\tables\AbonRest;
 use config\Email;
 
+
 require_once DIR_LIBS . '/compare_functions.php';
 require_once DIR_LIBS . '/billing_functions.php';
 
@@ -857,8 +858,8 @@ function get_html_img(
         string|null $alt=null,
         string|null $target="_self",
         string|null $title=null,
-        int|string|null $width=ICON_WIDTH_DEF,
-        int|string|null $height=ICON_HEIGHT_DEF,
+        int|string|null $width=Icons::ICON_WIDTH_DEF,
+        int|string|null $height=Icons::ICON_HEIGHT_DEF,
         string|null $color=null,
         string|null $style=null,
         string|null $id=null
@@ -887,9 +888,8 @@ function get_html_img(
 
 
 function get_html_green_red(bool $flag, string $title_on = "ON", string $title_off = "OFF"): string {
-    global $SRC_OK, $SRC_RED, $ICON_WIDTH_DEF, $ICON_HEIGHT_DEF;
-    $on  = "<img src=$SRC_OK alt=ON width=$ICON_WIDTH_DEF height=$ICON_HEIGHT_DEF title='$title_on'>";
-    $off = "<img src=$SRC_RED alt=OFF width=16 height=16 title='$title_off'>";
+    $on  = "<img src=".Icons::SRC_OK." alt=ON width=".Icons::ICON_WIDTH_DEF." height=".Icons::ICON_HEIGHT_DEF." title='$title_on'>";
+    $off = "<img src=".Icons::SRC_RED." alt=OFF width=".Icons::ICON_WIDTH_DEF." height=".Icons::ICON_HEIGHT_DEF." title='$title_off'>";
     return ($flag?$on:$off);
 }
 
@@ -1026,7 +1026,7 @@ function redirect(string|false $url = false) {
             // $redirect = '/';
             echo "<p><a href='/'>На главную</a></p>";
             echo "<p><a href='".$referer."'>".$referer."</a></p>";
-            debug(['CURRENT'=>$current_url, 'PREVIOS'=>$referer], '[$current_url, $referer] Возвращаться некуда', die:1);
+            // debug(['CURRENT'=>$current_url, 'PREVIOS'=>$referer], '[$current_url, $referer] Возвращаться некуда', die:1);
             $redirect = $referer;
         } else {
             $redirect = $referer;
@@ -1171,16 +1171,6 @@ function get_uri(array $excludes = []): string {
  */
 function  __(string $key, mixed $param = null, string|null $default = null): string {
     return \billing\core\base\Lang::get(key: $key, param: $param, default: $default);
-}
-
-
-
-/**
- * Обёртка для получения текущего языка
- * @return string
- */
-function __L(): string {
-    return billing\core\base\Lang::code();
 }
 
 
@@ -1734,15 +1724,20 @@ function can_use(int|array|null $module): bool {
  * @param string $cidr Диапазон (например, "192.168.0.0/24" или "8.8.8.8")
  * @return bool
  */
-function ip_in_range(string $ip, string $cidr): bool {
+function ip_in_cidr(string $ip, string $cidr): bool {
     
-    // если маски нет → сравниваем напрямую
+    // Если это не CIDR, проверяем как одиночный IP
     if (strpos($cidr, '/') === false) {
-        return $ip === $cidr;
-    }
-
+        return filter_var($ip, FILTER_VALIDATE_IP) && $ip === $cidr;
+    }    
+    
     [$subnet, $mask] = explode('/', $cidr, 2);
 
+    // Явная проверка, что маска - целое число
+    if (!ctype_digit($mask)) {
+        return false;
+    }    
+    
     /*
      * переводит IP в бинарное представление (packed in_addr):
      * IPv4 → 4 байта, IPv6 → 16 байт.
@@ -1764,10 +1759,10 @@ function ip_in_range(string $ip, string $cidr): bool {
     }    
     
     $mask = (int)$mask;
-    $len  = strlen($ip_bin); // 4 байта IPv4 или 16 байт IPv6
+    $mask_bytes_len  = strlen($ip_bin); // 4 байта IPv4 или 16 байт IPv6
 
     // проверка маски
-    if ($mask < 0 || $mask > ($len * 8)) {
+    if ($mask < 0 || $mask > ($mask_bytes_len * 8)) {
         return false;
     }    
     
@@ -1799,7 +1794,8 @@ function ip_in_range(string $ip, string $cidr): bool {
      * Побитово сравниваем остаток бит в этом байте.
      * Если не совпадает → IP не входит в диапазон.
      */
-    if ($bits > 0 && $bytes < $len) {
+    if ($bits > 0) // Убрали избыточное условие && $bytes < $mask_bytes_len
+    {
         $ipByte     = ord($ip_bin[$bytes]);
         $subnetByte = ord($subnet_bin[$bytes]);
         $maskByte   = (0xFF << (8 - $bits)) & 0xFF;
@@ -1807,9 +1803,62 @@ function ip_in_range(string $ip, string $cidr): bool {
         if (($ipByte & $maskByte) !== ($subnetByte & $maskByte)) {
             return false;
         }
+    }    
+    
+    return true;
+}
+
+
+
+/**
+ * Проверяет, входит ли IP-адрес в указанный диапазон
+ *
+ * @param string $ip Проверяемый IP-адрес (IPv4)
+ * @param string $range Диапазон: "10.1.4.101-10.1.4.199" или "10.1.4.0/24" или одиночный IP
+ * @return bool
+ */
+function ip_in_range(string $ip, string $range): bool
+{
+    if (empty($ip) || empty($range) || !validate_ip($ip)) {
+        return false;
     }
 
-    return true;
+    $range = trim($range);
+
+    // CIDR
+    if (strpos($range, '/') !== false) {
+        return ip_in_cidr($ip, $range);
+    }
+
+    // Диапазон через дефис
+    if (strpos($range, '-') !== false) {
+        [$ip_start, $ip_end] = explode('-', $range, 2);
+        $ip_start = trim($ip_start);
+        $ip_end = trim($ip_end);
+
+        if (!validate_ip($ip_start)) {
+            // throw new \Exception(__('IP начала диапазона не верен'));
+            return false;
+        }
+
+        // Короткая форма: "10.1.4.101-199"
+        if (strpos($ip_end, '.') === false && is_numeric($ip_end)) {
+            $parts = explode('.', $ip_start);
+            $parts[3] = $ip_end;
+            $ip_end = implode('.', $parts);
+        }
+
+        if (!validate_ip($ip_end)) {
+            // throw new \Exception(__('IP конца диапазона не верен'));
+            return false;
+        }
+
+        $ipLong = ip2long($ip);
+        return $ipLong >= ip2long($ip_start) && $ipLong <= ip2long($ip_end);
+    }
+
+    // Одиночный IP
+    return validate_ip($range) && $ip === $range;
 }
 
 
@@ -1880,34 +1929,116 @@ function validate_mac(string|null $mac): bool {
 
 
 
-function is_ip_net(string|null $ip_net) {
-    if (is_empty($ip_net)) {
+/**
+ * Проверяет, является ли строка IP-сетью.
+ * 
+ * Поддерживаемые форматы:
+ * - CIDR: "192.168.1.0/24", "10.0.0.0/8", "2001:db8::/32"
+ * - Диапазон: "192.168.1.1-192.168.1.254", "192.168.1.1-254"
+ * - Адрес сети: "192.168.1.0", "10.0.0.0" (заканчивается на 0)
+ *
+ * @param string $ip_net Строка для проверки
+ * @return bool true если строка является сетью, иначе false
+ */
+function is_ip_net(string $ip_net): bool
+{
+    $ip_net = trim($ip_net);
+    
+    if ($ip_net === '') {
         return false;
-    } else {
-        $pos_slash = strpos($ip_net, "/");
-        $pos_minus = strpos($ip_net, "-");
-        if ($pos_slash === false && $pos_minus === false) {
-            return false;
-        } else {
-            if ($pos_slash > 0) {
-                $rec = explode("/", $ip_net);
-                if (count($rec) == 2) {
-                    if (!is_numeric($rec[1])) { return false; }
-                    if ((intval($rec[1]) < 0) || (intval($rec[1]) > 255)) { return false; }
-                    return filter_var($rec[0], FILTER_VALIDATE_IP);
-                } else {
-                    return false;
-                }
-            } else {
-                $rec = explode("-", $ip_net);
-                if (count($rec) > 1) {
-                    return true;
-                } else {
-                    return false;
-                }
-            }
-        }
     }
+    
+    // CIDR: содержит "/"
+    if (strpos($ip_net, '/') !== false) {
+        // Должен быть ровно один слэш
+        if (substr_count($ip_net, '/') !== 1) {
+            return false;
+        }
+        
+        [$ip, $mask] = explode('/', $ip_net);
+        
+        // Первая часть должна быть валидным IP
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+        
+        // Вторая часть должна быть числом
+        if (!ctype_digit($mask)) {
+            return false;
+        }
+        
+        $maskInt = (int)$mask;
+        
+        // Проверка диапазона маски в зависимости от типа IP
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            return $maskInt >= 0 && $maskInt <= 32;
+        }
+        
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            return $maskInt >= 0 && $maskInt <= 128;
+        }
+        
+        return false;
+    }
+    
+    // Диапазон: содержит "-"
+    if (strpos($ip_net, '-') !== false) {
+        // Должен быть ровно один дефис
+        if (substr_count($ip_net, '-') !== 1) {
+            return false;
+        }
+        
+        [$start, $end] = array_map('trim', explode('-', $ip_net));
+        
+        // Первая часть должна быть валидным IP
+        if (!filter_var($start, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+        
+        // Вторая часть: валидный IP или число для октета
+        if (filter_var($end, FILTER_VALIDATE_IP)) {
+            // Проверяем, что оба IP одного типа
+            $startIsV4 = filter_var($start, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
+            $endIsV4 = filter_var($end, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false;
+            
+            if ($startIsV4 !== $endIsV4) {
+                return false;
+            }
+            
+            // Проверяем, что начало не больше конца
+            if ($startIsV4) {
+                return ip2long($start) <= ip2long($end);
+            }
+            
+            return inet_pton($start) <= inet_pton($end);
+        }
+        
+        // Вторая часть - число (короткая форма для IPv4)
+        if (ctype_digit($end) && filter_var($start, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            $endOctet = (int)$end;
+            
+            // Число должно быть допустимым октетом (0-255)
+            return $endOctet >= 0 && $endOctet <= 255;
+        }
+        
+        return false;
+    }
+    
+    // Адрес сети: заканчивается на ".0"
+    if (filter_var($ip_net, FILTER_VALIDATE_IP)) {
+        // Для IPv4 проверяем последний октет
+        if (filter_var($ip_net, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            $parts = explode('.', $ip_net);
+            return (int)$parts[3] === 0;
+        }
+        
+        // Для IPv6 - сложнее определить "заканчивается на 0"
+        // Можно считать сетью если заканчивается на "::" или ":0"
+        $lastPart = substr($ip_net, -1);
+        return $lastPart === ':' || $lastPart === '0';
+    }
+    
+    return false;
 }
 
 
@@ -1954,10 +2085,10 @@ function get_str_cut(string|null $text, int $max_length=20, string $encoding="UT
  * @param int $abon_id
  * @return string -- Строка с html-кодом
  */
-function url_abon_form(int $abon_id): string {
+function url_abon_form(int $abon_id, bool $show_icon = true): string {
     // !!! Убрать обращение к базе
     $model = new AbonModel();
-    return $model->url_abon_form($abon_id);
+    return $model->url_abon_form($abon_id, $show_icon);
 }
 
 
@@ -1996,8 +2127,8 @@ function url_tp_form(int|null $tp_id = null, array|null $tp = null, bool $has_im
 function url_pa_form($pa_id, int $icon_width = Icons::ICON_WIDTH_DEF, int $icon_height = Icons::ICON_HEIGHT_DEF): string {
     // !!! Вызов кэшируется. Но всё равно нужно как-то обойтись без вызова базы.
     $model = new AbonModel();
-    $pa = $model->get_row_by_id(PA::TABLE, $pa_id);
-    return "<a href=/pa_form.php?pa_id=".$pa_id." target=_blank title='Редактировать прикрепленный прайсовый фрагмент \n[{$pa_id}] {$pa['net_name']}'><img src='".Icons::SRC_PA_EDIT."' width=$icon_width height=$icon_height /></a>";
+    $pa = $model->get_pa($pa_id);
+    return "<a href='".PA::URI_EDIT."/{$pa_id}' target=_blank title='".__('Edit attached price apply | Редактировать прикрепленный прайсовый фрагмент | Редагувати прикріплений фрагмент ціни')." \n[{$pa_id}] {$pa[PA::F_NET_NAME]}'><img src='".Icons::SRC_PA_EDIT."' width={$icon_width} height={$icon_height} /></a>";
 }
 
 
@@ -2007,10 +2138,10 @@ function url_pa_form_22($pa_id): string {
 
 
 
-function url_price_form(int $price_id, bool $has_img = true, int $icon_width = 22, int $icon_height = 22, string $target = "_self"): string {
+function url_price_form(int $price_id, bool $has_img = true, bool $has_text = true, int $icon_width = 22, int $icon_height = 22, string $target = "_blank"): string {
     // !!! Убрать обращение к базе
     $model = new AbonModel();
-    return $model->url_price_form($price_id, $has_img, $icon_width, $icon_height, $target);
+    return $model->url_price_form($price_id, $has_img, $has_text, $icon_width, $icon_height, $target);
 }
 
 
@@ -3043,3 +3174,481 @@ function validate_id_model(string $table_name, int|string|null $id_value, string
     $model = new Model();
     return $model->validate_id($table_name, $id_value, $field_id);
 }
+
+
+
+/**
+ * Преобразует размер в байтах в человекопонятный формат
+ *
+ * @param int $bytes Размер в байтах
+ * @param int $precision Количество знаков после запятой
+ * @param int $deep Индекс единицы измерения и показатель степени:
+ *                 -1 = автоматическое определение (по умолчанию)
+ *                  0 = B      (деление на 1)
+ *                  1 = KiB    (деление на 1024)
+ *                  2 = MiB    (деление на 1024²)
+ *                  3 = GiB    (деление на 1024³)
+ *                  и т.д.
+ * @param array $units Массив единиц измерения
+ * @return string Отформатированный размер
+ */
+function format_bytes(int $bytes, int $precision = 2, int $deep = -1, array $units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']): string
+{
+    if ($bytes === 0) {
+        return '0 ' . ($units[0] ?? 'B');
+    }
+
+    // Автоматическое определение единицы измерения
+    if ($deep < 0) {
+        $deep = 0;
+        $temp = $bytes;
+        while ($temp >= 1024 && $deep < (count($units) - 1)) {
+            $temp /= 1024;
+            $deep++;
+        }
+    }
+    
+    // Защита от выхода за границы массива
+    if ($deep >= count($units)) {
+        $deep = count($units) - 1;
+    }
+
+    // Делим байты на 1024 в степени $deep
+    $divisor = 1024 ** $deep;
+    $value = $bytes / $divisor;
+
+    $unit = $units[$deep] ?? 'B';
+    return number_format($value, $precision, '.', ' ') . ' ' . $unit;
+}
+
+
+
+/**
+ * Преобразует секунды в человекопонятный формат времени
+ *
+ * @param int $seconds Количество секунд
+ * @param bool $short Использовать сокращённые обозначения
+ * @param string $lang Язык ('ru', 'uk', 'en')
+ * @return string Отформатированное время
+ */
+function format_time(int $seconds, bool $short = false, ?string $lang = null): string
+{
+    if ($seconds < 0) {
+        return '-' . format_time(abs($seconds), $short, $lang);
+    }
+
+    if ($lang === null) { $lang = Lang::code(); }
+    
+    if (!Lang::supported($lang)) { $lang = Lang::default(); }
+    
+    // Словари для языков
+    $zero_shorts = [
+        Lang::C_RU => '0с',
+        Lang::C_UK => '0с',
+        Lang::C_EN => '0s',
+    ];
+    
+    $zero = [
+        Lang::C_RU => '0 секунд',
+        Lang::C_UK => '0 секунд',
+        Lang::C_EN => '0 seconds',
+    ];
+    
+    $labels = [
+        Lang::C_RU => [
+            'year'   => ['год', 'года', 'лет'],
+            'month'  => ['месяц', 'месяца', 'месяцев'],
+            'day'    => ['день', 'дня', 'дней'],
+            'hour'   => ['час', 'часа', 'часов'],
+            'minute' => ['минута', 'минуты', 'минут'],
+            'second' => ['секунда', 'секунды', 'секунд'],
+        ],
+        Lang::C_UK => [
+            'year'   => ['рік', 'роки', 'років'],
+            'month'  => ['місяць', 'місяці', 'місяців'],
+            'day'    => ['день', 'дні', 'днів'],
+            'hour'   => ['година', 'години', 'годин'],
+            'minute' => ['хвилина', 'хвилини', 'хвилин'],
+            'second' => ['секунда', 'секунди', 'секунд'],
+        ],
+        Lang::C_EN => [
+            'year'   => ['year', 'years', 'years'],
+            'month'  => ['month', 'months', 'months'],
+            'day'    => ['day', 'days', 'days'],
+            'hour'   => ['hour', 'hours', 'hours'],
+            'minute' => ['minute', 'minutes', 'minutes'],
+            'second' => ['second', 'seconds', 'seconds'],
+        ],
+    ];
+
+    $short_labels = [
+        Lang::C_RU => [
+            'year'   => 'г',
+            'month'  => 'м',
+            'day'    => 'д',
+            'hour'   => 'ч',
+            'minute' => 'м',
+            'second' => 'с',
+        ],
+        Lang::C_UK => [
+            'year'   => 'р',
+            'month'  => 'м',
+            'day'    => 'д',
+            'hour'   => 'г',
+            'minute' => 'хв',
+            'second' => 'с',
+        ],
+        Lang::C_EN => [
+            'year'   => 'y',
+            'month'  => 'mo',
+            'day'    => 'd',
+            'hour'   => 'h',
+            'minute' => 'm',
+            'second' => 's',
+        ],
+    ];
+
+    if ($seconds === 0) {
+        return $short ? $zero_shorts[$lang] : $zero[$lang];
+    }
+
+    // Выбираем словарь для языка
+    $dict = $labels[$lang];
+    $short_dict = $short_labels[$lang];
+
+    // Единицы измерения в секундах
+    $SECONDS_IN_YEAR  = 365 * 24 * 3600;
+    $SECONDS_IN_MONTH = 30 * 24 * 3600;
+    $SECONDS_IN_DAY   = 24 * 3600;
+    $SECONDS_IN_HOUR  = 3600;
+    $SECONDS_IN_MIN   = 60;
+
+    $remaining = $seconds;
+    $parts = [];
+
+    // --- ГОДЫ ---
+    $years = intdiv($remaining, $SECONDS_IN_YEAR);
+    if ($years > 0) {
+        $parts[] = $short 
+            ? $years . $short_dict['year']
+            : $years . ' ' . pluralize($years, $dict['year']);
+        $remaining -= $years * $SECONDS_IN_YEAR;
+    }
+
+    // --- МЕСЯЦЫ ---
+    $months = intdiv($remaining, $SECONDS_IN_MONTH);
+    if ($months > 0) {
+        $parts[] = $short 
+            ? $months . $short_dict['month']
+            : $months . ' ' . pluralize($months, $dict['month']);
+        $remaining -= $months * $SECONDS_IN_MONTH;
+    }
+
+    // --- ДНИ ---
+    $days = intdiv($remaining, $SECONDS_IN_DAY);
+    if ($days > 0) {
+        $parts[] = $short 
+            ? $days . $short_dict['day']
+            : $days . ' ' . pluralize($days, $dict['day']);
+        $remaining -= $days * $SECONDS_IN_DAY;
+    }
+
+    // --- ЧАСЫ ---
+    $hours = intdiv($remaining, $SECONDS_IN_HOUR);
+    if ($hours > 0) {
+        $parts[] = $short 
+            ? $hours . $short_dict['hour']
+            : $hours . ' ' . pluralize($hours, $dict['hour']);
+        $remaining -= $hours * $SECONDS_IN_HOUR;
+    }
+
+    // --- МИНУТЫ ---
+    $minutes = intdiv($remaining, $SECONDS_IN_MIN);
+    if ($minutes > 0) {
+        $parts[] = $short 
+            ? $minutes . $short_dict['minute']
+            : $minutes . ' ' . pluralize($minutes, $dict['minute']);
+        $remaining -= $minutes * $SECONDS_IN_MIN;
+    }
+
+    // --- СЕКУНДЫ ---
+    if ($remaining > 0) {
+        $seconds_formatted = number_format($remaining, 0, '.', '');
+        $parts[] = $short 
+            ? $seconds_formatted . $short_dict['second']
+            : $seconds_formatted . ' ' . pluralize($remaining, $dict['second']);
+    }
+
+    if (empty($parts)) {
+        return $short ? $zero_shorts[$lang] : $zero[$lang];
+    }
+
+    return implode(' ', $parts);
+}
+
+
+/**
+ * Склоняет существительное в зависимости от числа
+ * 
+ * @param int $number Число
+ * @param array $forms Массив из трёх форм: [1 (один), 2-4 (два, три, четыре), 5+ (пять и более)]
+ * @return string Правильная форма существительного
+ */
+function pluralize(int $number, array $forms): string
+{
+    if (count($forms) < 3) {
+        return $forms[0] ?? '';
+    }
+    
+    $n = abs($number) % 100;
+    if ($n > 10 && $n < 20) {
+        return $forms[2];
+    }
+    $n %= 10;
+    if ($n > 1 && $n < 5) {
+        return $forms[1];
+    }
+    if ($n == 1) {
+        return $forms[0];
+    }
+    return $forms[2];
+}
+
+
+
+/**
+ * Вычисление поля номера абонета из комментария comment_abon_id
+ */
+function parce_aid_from_str($str): int {
+
+    $str = trim($str);
+
+    $id = \MikAbonStatus::ABON_XZ;
+
+    if (empty($str)) {
+        $id = \MikAbonStatus::ABON_XZ;
+    } elseif (str_starts_with($str, 'SW')) {
+        $id = \MikAbonStatus::ABON_SW;
+    } elseif (str_starts_with($str, 'NAT')) {
+        $id = \MikAbonStatus::RULE_NAT;
+    } elseif (str_starts_with($str, 'IP')) {
+        $id = \MikAbonStatus::RULE_IP;
+    } elseif (str_starts_with($str, 'UV')) {
+        $id = \MikAbonStatus::RULE_UV;
+    } else {
+        // Пытаемся извлечь числовой ID (до пробела)
+        $parts = explode(' ', $str, 2);
+        $firstPart = $parts[0] ?? '';
+
+        if (is_numeric($firstPart)) {
+            $id = (int)trim($firstPart);
+        }
+    }
+
+    return $id;
+    
+}
+
+
+
+/**
+ * Генерирует HTML-форму с кнопкой для отправки POST-запроса
+ *
+ * Используется для создания однотипных кнопок действий (редактирование, удаление,
+ * изменение статуса и т.д.), которые отправляют данные через POST с минимальным
+ * количеством HTML-кода в представлениях.
+ *
+ * @param string $uri              URL, на который будет отправлен запрос
+ * @param string $data_prefix      Префикс для массива данных в запросе.
+ *                                  Данные будут переданы как $_POST/$_GET[$data_prefix][$field]
+ * @param array  $data             Ассоциативный массив параметров, которые будут
+ *                                  переданы как скрытые поля формы
+ * @param string $src              URL иконки (src). Если пусто - иконка не отображается
+ * @param string $text             Текст на кнопке
+ * @param string $title            Всплывающая подсказка (атрибут title кнопки)
+ * @param string $class            CSS-классы для кнопки (Bootstrap или свои)
+ * @param string $confirm_message  Сообщение для подтверждения (пусто - без подтверждения)
+ * @param string $method           HTTP-метод ('post' или 'get')
+ * @param string $target           Куда отправлять (TARGET_SELF, TARGET_BLANK, TARGET_PARENT, TARGET_TOP)
+ *
+ * @return string HTML-код формы с кнопкой
+ *
+ * @example
+ * // Кнопка редактирования
+ * echo render_form(
+ *     uri: PA::URI_EDIT,
+ *     data_prefix: PA::POST_REC,
+ *     data: ['id' => 123],
+ *     src: Icons::SRC_EDIT,
+ *     text: '✏️',
+ *     title: 'Редактировать',
+ *     class: 'btn btn-outline-secondary btn-sm'
+ * );
+ * 
+ * // GET-запрос с параметрами в URL
+ * echo render_form(
+ *     uri: '/search?' . http_build_query(['q' => 'test']),
+ *     data_prefix: 'search',
+ *     data: ['page' => 1],
+ *     text: 'Поиск',
+ *     method: 'get'
+ * );
+ * 
+ * // Кнопка удаления с подтверждением
+ * echo render_form(
+ *     uri: PA::URI_DELETE,
+ *     data_prefix: PA::POST_REC,
+ *     data: ['id' => 123],
+ *     src: Icons::SRC_DELETE,
+ *     text: 'Удалить',
+ *     title: 'Удалить запись',
+ *     class: 'btn btn-outline-danger btn-sm',
+ *     confirm_message: 'Вы уверены?'
+ * );
+ */
+function render_form(
+    string $uri,
+    string $data_prefix,
+    array $data,
+    string $src = '',
+    string $text = '',
+    string $title = '',
+    string $class = 'btn btn-outline-info btn-sm m-0 px-2 py-0',
+    string $confirm_message = '',
+    string $method = 'post',
+    string $target = TARGET_SELF
+    ): string
+{
+    // ============================================================
+    // 1. Валидация обязательных параметров
+    // ============================================================
+    
+    if (empty($data_prefix)) {
+        return '<span class="text-danger">' 
+            . __('Parameter array prefix required | Требуется префикс массива параметров | Потрібен префікс масиву параметрів') 
+            . '</span>';
+    }
+
+    if (empty($data)) {
+        return '<span class="text-danger">' 
+            . __('Array of parameters required | Требуется массив с параметрами | Необхідний масив параметрів') 
+            . '</span>';
+    }
+
+    if (empty($src) && empty($text)) {
+        return '<span class="text-danger">' 
+            . __('You need to specify an icon or text for the button | Для кнопки нужно указать иконку или текст | Потрібно вказати піктограму або текст для кнопки') 
+            . '</span>';
+    }
+
+    // ============================================================
+    // 2. Валидация HTTP-метода
+    // ============================================================
+    
+    $allowed_methods = ['post', 'get'];
+    if (!in_array(strtolower($method), $allowed_methods)) {
+        return '<span class="text-danger">' 
+            . __('Invalid form send method type | Не верный тип метода отправки формы | Недійсний тип методу відправлення форми') 
+            . ': ' . h($method)
+            . '</span>';
+    }
+
+    // ============================================================
+    // 3. Валидация target
+    // ============================================================
+    
+    $allowed_targets = [TARGET_SELF, TARGET_BLANK, TARGET_PARENT, TARGET_TOP];
+    if (!in_array($target, $allowed_targets)) {
+        return '<span class="text-danger">' 
+            . __('Invalid form target method type | Недопустимый тип целевого метода формы | Недійсний тип цільового методу форми') 
+            . ': ' . h($target)
+            . '</span>';
+    }
+
+    // ============================================================
+    // 4. Формирование формы
+    // ============================================================
+    
+    // Атрибуты формы с экранированием
+    $form_attrs = 'method="' . h($method) . '" '
+                . 'target="' . h($target) . '" ';
+    
+    // Для _blank добавляем rel для безопасности
+    if ($target === TARGET_BLANK) {
+        $form_attrs .= 'rel="noopener noreferrer" ';
+    }
+    
+    $form_attrs .= 'action="' . h($uri) . '" '
+                 . 'style="display:inline;"';
+
+    $html = '<form ' . $form_attrs . '>';
+
+    // ============================================================
+    // 5. Скрытые поля
+    // ============================================================
+    
+    // Кодируем массив в JSON
+    $json_data = json_encode($data, JSON_UNESCAPED_UNICODE);
+    $html .= '<input type="hidden" name="'.$data_prefix.'" value="' . h($json_data) . '">';
+
+    // ============================================================
+    // 6. Формирование onclick
+    // ============================================================
+    
+    $onclick = '';
+    
+    if (!empty($confirm_message)) {
+        // С подтверждением - только confirm, НЕ блокируем кнопку
+        $onclick = 'return confirm(\'' . addslashes($confirm_message) . '\');';
+    } else {
+        // Без подтверждения - блокируем кнопку и меняем текст
+        $loading_text = "&gt;&gt;&gt;"; // __('Loading... | Загрузка... | Завантаження...')
+        // ✅ Отправляем форму через 10мс, а пока меняем текст
+        $onclick = 'var btn=this; '
+                 . 'btn.innerHTML=\'' . addslashes($loading_text) . '\'; '
+                 . 'setTimeout(function(){ btn.disabled=true; btn.form.submit(); }, 50); '
+                 . 'return false;';
+    }    
+    
+
+    // ============================================================
+    // 7. Кнопка
+    // ============================================================
+    
+    // Для _blank не блокируем кнопку (пользователь должен видеть результат)
+    if ($target === TARGET_BLANK && empty($confirm_message)) {
+        $onclick = ''; // Убираем блокировку для _blank
+    }
+
+    $html .= '<button type="submit" '
+           . 'class="' . h($class) . '" '
+           . 'title="' . h($title) . '" '
+           . (!empty($onclick) ? 'onclick="' . $onclick . '" ' : '')
+           . '>';
+
+    // Иконка
+    if (!empty($src)) {
+        $html .= '<img src="' . h($src) . '" '
+               . 'width="' . Icons::ICON_WIDTH_DEF . '" '
+               . 'height="' . Icons::ICON_HEIGHT_DEF . '" '
+               . 'alt="[i]" style="vertical-align:middle;">';
+        
+        if (!empty($text)) {
+            $html .= ' ';
+        }
+    }
+
+    // Текст
+    if (!empty($text)) {
+        $html .= h($text);
+    }
+    
+    $html .= '</button>';
+    $html .= '</form>';
+
+    return $html;
+}
+
+
+
+

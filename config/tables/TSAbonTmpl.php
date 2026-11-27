@@ -61,4 +61,39 @@ class TSAbonTmpl
     // const F_PPP_TITLE    = 'ppp_title';     // Название ППП (вычисляемое)
     // const F_CREATED_USER = 'created_user';  // Пользователь-создатель (вычисляемое)
     // const F_MODIFIED_USER= 'modified_user'; // Пользователь-редактор (вычисляемое)
+    
+    
+    
+    /**
+     * Сортировки
+     */
+    const ORDER_BY_ID_ASC        = 'id ASC';
+    const ORDER_BY_ID_DESC       = 'id DESC';
+    const ORDER_BY_ABON_ID_ASC   = 'abon_id ASC';
+    const ORDER_BY_ABON_ID_DESC  = 'abon_id DESC';
+    const ORDER_BY_TEMPLATE_ASC  = 'template ASC';
+    const ORDER_BY_TEMPLATE_DESC = 'template DESC';
+
+    const ALLOWED_ORDER_BY = [
+        self::ORDER_BY_ID_ASC,
+        self::ORDER_BY_ID_DESC,
+        self::ORDER_BY_ABON_ID_ASC,
+        self::ORDER_BY_ABON_ID_DESC,
+        self::ORDER_BY_TEMPLATE_ASC,
+        self::ORDER_BY_TEMPLATE_DESC,
+    ];
+
+    const ORDER_BY_DEFAULT = self::ORDER_BY_ID_DESC;
+
+    /**
+     * Префикс-поле для контроля уникальности шаблона
+     * (в пределах одного PPP_ID)
+     */
+    const UNIQUE_SCOPE_FIELD = self::F_PPP_ID;    
+    
+    
+    
+    
+    
+    
 }

@@ -387,6 +387,8 @@ if (isset($_SESSION[SessionFields::FORM_DATA])) {
 </div>
 
 <?php endif; ?>
+<?phpelse: ?>
+      <p class="bukvitca fs-6"><?=__('Нет прав на добавление для MOD_PA')?>.</p>
 <?php endif; ?>
 
 <!--

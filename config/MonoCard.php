@@ -775,7 +775,8 @@ class MonoCard
      * @param string $token
      * @return array{
      *      client: mixed, 
-     *      connect: mixed}
+     *      connect: mixed,
+     *      error: string}
      */
     public static function get_card_info(string $token): array {
 
@@ -794,8 +795,9 @@ class MonoCard
         curl_close($ch);
 
         if (isset($bank_cli_info['errorDescription'])) {
-                MsgQueue::msg(MsgType::ERROR, __('Error in the card request | Ошибка в запросе карт | Помилка в запиті карт') . ": " . $bank_cli_info['errorDescription']);
-                redirect();
+            return [
+                'error'  => __('Error in the card request | Ошибка в запросе карт | Помилка в запиті карт') . ": " . $bank_cli_info['errorDescription'],
+            ];
         } else {
             self::normalize_client_info($bank_cli_info);
         }

@@ -54,6 +54,15 @@ final class MikAbonStatus {
     const RULE_NAT = -2;
     const RULE_IP  = -3;
     const RULE_UV  = -4;
+
+    const LABEL_i18n = [
+        MikAbonStatus::ABON_XZ  => 'Binding to subscriber or device not specified | Привязка к абоненту или устройству не указана | Не вказано прив\'язку до абонента або пристрою',
+        MikAbonStatus::ABON_SW  => 'Switch | Коммутатор | Коммутатор',
+        MikAbonStatus::RULE_NAT => 'Правило NAT | Правило NAT | Правило NAT',
+        MikAbonStatus::RULE_IP  => 'White IP | Внешний IP | Зовнішній IP',
+        MikAbonStatus::RULE_UV  => 'Info Message | Уведомление | Сповіщення',
+        MikAbonStatus::ABON_0   => 'Services [0] | Служебный [0] | Службовий [0]',
+    ];
     
 }
 
@@ -94,7 +103,7 @@ enum DataTypes {
 
 
 
-class AbonStatus
+class BillAbonStatus
 {
     const ABON_0        = -1000; // Нулевой абон -- служебный ИД
     const NA            =  -100; // Вообще не абон. Не прошел валидность ИД
@@ -102,23 +111,23 @@ class AbonStatus
     const OFF           =    -2; // Не плательщик
     const LONG_PAUSED   =    -1; // долго на паузе, т.е. потенциальный OFF
     const PAUSED        =     0; // Отключены прайсы, но, плательщик
-    const WARN          =     1; // Есть активные прайсы, должник в статусе "Требуется уведомление"
-    const WARN2         =     2; // Есть активные прайсы, должник в статусе "Нужно отключать"
+    const WARN_PAY      =     1; // Есть активные прайсы, должник в статусе "Требуется уведомление"
+    const WARN_OFF      =     2; // Есть активные прайсы, должник в статусе "Нужно отключать"
     const OK            =     3; // Есть активные прайсы, "+" на ЛС
 }
 
 
-class AbonStatusTitle
+class BillAbonStatusTitle
 {
-    const ABON_0      = 'AID служебный или отстутствует';
-    const NA     = 'AID не прошел проверку на валидность';
-    const SW          = 'Коммутатор или другое служебное сетевое устройство';
-    const OFF    = 'Абонентт НЕ плательщик';
-    const LONG   = 'Долго на паузе, потенциальный НЕ плательщик.';
-    const PAUSED = 'На паузе: Отключены прайсы, но, потенциально, плательщик.';
-    const WARN   = 'Есть активные прайсы, должник в статусе &laquo;Требуется уведомление&raquo;"';
-    const WARN2  = 'Есть активные прайсы, должник в статусе &laquo;Нужно отключать&raquo;"';
-    const OK     = 'Есть активные прайсы, &laquo;+&raquo; на ЛС, или в зоне &laquo;Уведомление не требуется&raquo;';
+    const ABON_0    = 'AID служебный или отстутствует';
+    const NA        = 'AID не прошел проверку на валидность';
+    const SW        = 'Коммутатор или другое служебное сетевое устройство';
+    const OFF       = 'Абонентт НЕ плательщик';
+    const LONG      = 'Долго на паузе, потенциальный НЕ плательщик.';
+    const PAUSED    = 'На паузе: Отключены прайсы, но, потенциально, плательщик.';
+    const WARN      = 'Есть активные прайсы, должник в статусе &laquo;Требуется уведомление&raquo;"';
+    const WARN2     = 'Есть активные прайсы, должник в статусе &laquo;Нужно отключать&raquo;"';
+    const OK        = 'Есть активные прайсы, &laquo;+&raquo; на ЛС, или в зоне &laquo;Уведомление не требуется&raquo;';
 }
 
 

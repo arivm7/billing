@@ -22,6 +22,7 @@
 /**
  * Notice Info View
  * Отображение информации для отправки абоненту
+ * Данные из контроллера
  * 
  * @var string $title
  * @var array $abon

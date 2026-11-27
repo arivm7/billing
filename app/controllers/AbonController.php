@@ -219,8 +219,8 @@ class AbonController extends AppBaseController {
 
 
     function indexAction() {
-        App::desireAutch();
-        App::desireRight(
+        App::ensureAutch();
+        App::ensureRight(
                 can_use(Module::MOD_ABON), 
                 __('You do not have permission to work with subscribers | У вас нет прав для работы с абонентами | У вас немає прав для роботи з абонентами')
                 );
@@ -359,8 +359,8 @@ class AbonController extends AppBaseController {
 
 
     function lastAction() {
-        App::desireAutch();
-        App::desireRight(
+        App::ensureAutch();
+        App::ensureRight(
                 can_use(Module::MOD_ABON), 
                 __('You do not have permission to work with subscribers | У вас нет прав для работы с абонентами | У вас немає прав для роботи з абонентами')
                 );
@@ -1261,8 +1261,8 @@ class AbonController extends AppBaseController {
 
     function hashAction() {
 
-        App::desireAutch();
-        App::desireRight(can_edit([Module::MOD_ABON]));
+        App::ensureAutch();
+        App::ensureRight(can_edit([Module::MOD_ABON]));
 
         $model = new AbonModel();
         
@@ -1290,8 +1290,8 @@ class AbonController extends AppBaseController {
     
     
     function updateAction() {
-        App::desireAutch();
-        App::desireRight(can_edit(Module::MOD_ABON));
+        App::ensureAutch();
+        App::ensureRight(can_edit(Module::MOD_ABON));
 
         $model = new AbonModel();
 
@@ -1351,8 +1351,8 @@ class AbonController extends AppBaseController {
 
 
     function editAction() {
-        App::desireAutch();
-        App::desireRight(can_edit([Module::MOD_ABON]));
+        App::ensureAutch();
+        App::ensureRight(can_edit([Module::MOD_ABON]));
 
         $model = new AbonModel();
 
@@ -1381,8 +1381,8 @@ class AbonController extends AppBaseController {
         // debug($_POST, '_POST:');
         // debug($this->route, '$this->route:');
 
-        App::desireAutch();
-        App::desireRight(can_use(Module::MOD_ABON));
+        App::ensureAutch();
+        App::ensureRight(can_use(Module::MOD_ABON));
 
         $model = new AbonModel();
         /**
@@ -1529,8 +1529,8 @@ class AbonController extends AppBaseController {
 
 
     function restupdateAction() {
-        App::desireAutch();
-        App::desireRight(can_use(Module::MOD_ABON));
+        App::ensureAutch();
+        App::ensureRight(can_use(Module::MOD_ABON));
 
         $model = new AbonModel();
 
@@ -1776,7 +1776,7 @@ class AbonController extends AppBaseController {
                         
 
                         $device->add_address_list_item(
-                            list: MikrotikDevice::LIST_ABON,
+                            list: Mik::L_ABON,
                             ip: $dhcpIp,
                             ena: true,
                             descr: $comment
@@ -2039,8 +2039,8 @@ class AbonController extends AppBaseController {
 
     public function newAction(): void
     {
-        App::desireAutch();
-        App::desireRight(can_add(Module::MOD_ABON));
+        App::ensureAutch();
+        App::ensureRight(can_add(Module::MOD_ABON));
 
         $abon_id = (int)get_request_param('abon_id', 0);
         $user_id = (int)get_request_param('user_id', 0);

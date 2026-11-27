@@ -176,7 +176,9 @@ class NoticeController extends AppBaseController
         }
 
 
-        $rest = $model->get_abon_rest($abon_id);
+        $rest = $model->get_abon_rest($abon_id, on_error_null: false);
+            
+            
         $pa_list = $model->get_pa_active_or_last($abon_id); // нужна проверка: может быть пустым
         if (!empty($pa_list)) {
             $ppp_list = $model->get_ppp_for_pay(from_pa_list: $pa_list);

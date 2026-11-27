@@ -66,7 +66,7 @@ class PaymentsController extends AppBaseController {
         $pay = $model->get_pay($pay_id);
         $abon_id = $pay[Pay::F_ABON_ID] ?? 0;
 
-        if (!$model->is_my_ppp($pay[Pay::F_PPP_ID]))
+        if (!$model->is_ppp_my_employee($pay[Pay::F_PPP_ID]))
         {
             MsgQueue::msg(MsgType::ERROR_AUTO, __('You are not an employee of the enterprise servicing the PAP from which you are trying to delete the payment | Вы не сотрудник предприятия, обслуживающего ППП, с колторого Вы пытаетесь удалить платёж | Ви не співробітник підприємства, що обслуговує ППП, з якого Ви намагаєтеся видалити платіж'));
             redirect();
@@ -334,12 +334,53 @@ class PaymentsController extends AppBaseController {
 
 
     /**
-     * Вставка новой записи в биллинг
-     * @param array $pay -- массив полей платежа
-     * @return int|false -- id вставленной строки или false
-     */
-    public static function payInsert(array $data): int|false {
-
+     * Вставляет новую запись о платеже в БД.
+     *
+     * Метод:
+     *  1. Отклоняет вставку, если в $data уже задан Pay::F_ID (вставка только новой записи).
+     *  2. Проверяет дубликат через self::pay_has_exist(); при совпадении кладёт
+     *     сообщения в MsgQueue (текст + найденные платежи) и возвращает false.
+     *  3. Проверяет наличие обязательного Pay::F_ABON_ID (бросает InvalidArgumentException,
+     *     если отсутствует).
+     *  4. Если задан Pay::F_SAVE_DESCR_SUFFIX — trim()-ит его; непустой суффикс
+     *     приписывается к Pay::F_DESCRIPTION через пробел (с trim() итога),
+     *     после чего служебное поле Pay::F_SAVE_DESCR_SUFFIX удаляется из $data
+     *     и в БД не попадает.
+     *  5. Всегда перезаписывает служебные поля:
+     *       Pay::F_CREATION_DATE / Pay::F_MODIFIED_DATE — текущий time() (общий);
+     *       Pay::F_CREATION_UID  / Pay::F_MODIFIED_UID  — App::get_user_id().
+     *     Значения этих полей, переданные в $data, игнорируются.
+     *  6. Вставляет строку через AbonModel::insert_row(Pay::TABLE, $data).
+     *  7. При успешной вставке (id > 0) вызывает для абонента:
+     *       AbonModel::recalc_abon(Pay::F_ABON_ID);
+     *       AbonModel::price_apply_auto_ON(Pay::F_ABON_ID).
+     *
+     * Поведение при дубликате: НЕ бросает исключение, возвращает false и кладёт
+     * две записи в MsgQueue (ERROR): локализованный текст и массив найденных платежей.
+     *
+     * @param array<string, mixed> $data Поля вставляемой записи Pay. Должен содержать
+     *                                   как минимум Pay::F_ABON_ID; опционально —
+     *                                   Pay::F_SAVE_DESCR_SUFFIX (служебный суффикс
+     *                                   описания). Pay::F_ID должен отсутствовать или
+     *                                   быть пустым. Pay::F_CREATION_* / F_MODIFIED_*
+     *                                   будут перезаписаны методом.
+     *
+     * @return int|false ID вставленной записи (int > 0) при успехе; false если:
+     *  - в $data уже задан Pay::F_ID;
+     *  - найден дубликат через pay_has_exist();
+     *  - insert_row() вернул false.
+     *
+     * @throws \InvalidArgumentException если в $data отсутствует Pay::F_ABON_ID.
+     *
+     * @see Pay
+     * @see AbonModel::insert_row()
+     * @see AbonModel::recalc_abon()
+     * @see AbonModel::price_apply_auto_ON()
+     * @see self::pay_has_exist()
+     * @see MsgQueue::msg()
+     */    
+    public static function payInsert(array $data): int|false
+    {
         if (!empty($data[Pay::F_ID])) {
             return false;
         }
@@ -351,22 +392,38 @@ class PaymentsController extends AppBaseController {
             return false;
         }
 
+        if (!isset($data[Pay::F_ABON_ID])) {
+            throw new \InvalidArgumentException(
+                'payInsert: отсутствует обязательное поле ' . Pay::F_ABON_ID
+            );
+        }
+
         $model = new AbonModel();
 
-        $data[Pay::F_CREATION_DATE] = time();
-        $data[Pay::F_CREATION_UID] = App::get_user_id();
-        $data[Pay::F_MODIFIED_DATE] = time();
-        $data[Pay::F_MODIFIED_UID] = App::get_user_id();
+        if (isset($data[Pay::F_SAVE_DESCR_SUFFIX])) {
+            $suffix = trim((string) $data[Pay::F_SAVE_DESCR_SUFFIX]);
+            if ($suffix !== '') {
+                $data[Pay::F_DESCRIPTION] = trim(($data[Pay::F_DESCRIPTION] ?? '') . ' ' . $suffix);
+            }
+            unset($data[Pay::F_SAVE_DESCR_SUFFIX]);
+        }
+
+        $now = time();
+        $uid = App::get_user_id();
+
+        $data[Pay::F_CREATION_DATE] = $now;
+        $data[Pay::F_CREATION_UID]  = $uid;
+        $data[Pay::F_MODIFIED_DATE] = $now;
+        $data[Pay::F_MODIFIED_UID]  = $uid;
 
         $id = $model->insert_row(Pay::TABLE, $data);
 
-        if ($id !== false ) {
-            $model->price_apply_auto_ON($data[Pay::F_ABON_ID]);
+        if ($id !== false && $id > 0) {
             $model->recalc_abon($data[Pay::F_ABON_ID]);
+            $model->price_apply_auto_ON($data[Pay::F_ABON_ID]);
         }
 
         return $id;
-
     }
 
 
@@ -520,7 +577,7 @@ class PaymentsController extends AppBaseController {
                 self::log_no_rights();
                 redirect();
             }
-            $my_ppp_list = $model->get_ppp_my(1, PppType::TYPE_AGENT);
+            $my_ppp_list = $model->get_ppp_my_by_owner(1, PppType::TYPE_AGENT);
             $ppp_id = $my_ppp_list ? $my_ppp_list[array_key_first($my_ppp_list)][Ppp::F_ID] : null;
             $pay = [
                 Pay::F_ABON_ID => $abon_id,
@@ -534,7 +591,7 @@ class PaymentsController extends AppBaseController {
             $pay_type_id = Pay::TYPE_MONEY;
         }
         $ppp_in_pay = ($model->validate_id_ppp($pay[Pay::F_PPP_ID]) ? $model->get_ppp($pay[Pay::F_PPP_ID]) : null);
-        $ppp_list = array_merge($model->get_ppp_my(active: 1), [$ppp_in_pay]);
+        $ppp_list = array_merge($model->get_ppp_my_by_owner(active: 1), [$ppp_in_pay]);
         $ppp_select_list = array_column($ppp_list, Ppp::F_TITLE, Ppp::F_ID);
 
         View::setMeta($title);

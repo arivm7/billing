@@ -23,6 +23,8 @@ use config\tables\Ppp;
 use config\tables\User;
 use config\tables\TP;
 use config\tables\PA;
+use config\tables\TSUserTp;
+use config\tables\Invoice;
 use PDO;
 
 /**
@@ -269,6 +271,25 @@ class Model {
     
 
     /**
+     * Обёртка для проверки валидности PA ID
+     * @param int $id
+     * @return bool
+     */
+    public function validate_id_pa(?int $id): bool {
+        if (empty($id)) { return false; }
+        return $this->validate_id(PA::TABLE, $id, PA::F_ID);
+    }
+
+
+    
+    public function validate_id_price(?int $id): bool {
+        if (empty($id)) { return false; }
+        return $this->validate_id(\config\tables\Price::TABLE, $id, \config\tables\Price::F_ID);
+    }
+
+
+    
+    /**
      * Обёртка для проверки валидности ППП ID
      * @param int $id
      * @return bool
@@ -488,11 +509,11 @@ class Model {
      * Возвращает количество строк в таблице
      * с применением условия where
      * @param string $table
-     * @param string $where
+     * @param string|null $where
      * @param string $field_count -- поле, по кторому считать количество
      * @return int
      */
-    function get_count(string $table, string|null $where = null, string $field_count = self::F_ID): int {
+    function get_count(string $table, ?string $where = null, string $field_count = self::F_ID): int {
         $sql = "SELECT COUNT(`{$field_count}`) AS COUNT FROM {$table}" . ($where ? " WHERE {$where}" : "");
         return $this->get_count_by_sql($sql);
 
@@ -917,7 +938,64 @@ class Model {
         }
     }
 
+    
 
+    /**
+     * Возвращает SQL-запрос для получения списка ТП.
+     * Если указан $user_id, то, список ТП принадлежащих этому пользователю.
+     * Если указан $id_list, то список ТП из этого списка.
+     * Если не укзанны ни $user_id ни $id_list, то в качестве $user_id берётся ID текущего авторизованного пользователя.
+     * @param int|null $user_id
+     * @param array|null $id_list
+     * @param int|null $status
+     * @param int|null $deleted
+     * @param int|null $managed
+     * @param int|null $rang
+     * @return string
+     */
+    public function get_sql_tp_list(
+            int|null    $user_id = null,    // Вернуть список для указанного пользователя из TSUserTp::TABLE
+            array|null  $id_list = null,    // Массив со списком нужных ТП
+            int|null    $status  = null,    // 1 — Работает, 0 — Отключен
+            int|null    $deleted = null,    // 1 — ТП демонтирована, 0 — Можно вернуть в работу
+            int|null    $managed = null,    // 1 — Управляемая (Mik)
+            int|null    $rang    = null     // 1 — Абонентский узел. 2 — AP...
+            ): string
+    {
+        if (empty($user_id) && empty($id_list)) {
+            $user_id = App::get_user_id();
+        }
+
+        if (!is_null($id_list)) {
+            return "SELECT "
+                    . "* "
+                    . "FROM `".TP::TABLE."` "
+                    . "WHERE "
+                    . "`".TP::F_ID."` IN (".implode(",", $id_list).") "
+                    . (is_null($status)  ? "" : "AND (`".TP::F_ACTIVE."` = {$status}) ")
+                    . (is_null($deleted) ? "" : "AND (`".TP::F_DELETED."` = {$deleted}) ")
+                    . (is_null($managed) ? "" : "AND (`".TP::F_IS_MANAGED."` = {$managed}) ")
+                    . (is_null($rang)    ? "" : "AND (`".TP::F_RANG_ID."` = {$rang}) ")
+                    . "ORDER BY `status` DESC, `deleted` ASC, `title` ASC";
+        }
+        
+        if (!is_null($user_id)) {
+            return "SELECT "
+                    . "* "
+                    . "FROM `".TP::TABLE."` "
+                    . "WHERE "
+                    . "`".TP::F_ID."` IN (SELECT `".TSUserTp::F_TP_ID."` FROM `".TSUserTp::TABLE."` WHERE `".TSUserTp::F_USER_ID."` = {$user_id}) "
+                    . (is_null($status)  ? "" : "AND (`".TP::F_ACTIVE."` = {$status}) ")
+                    . (is_null($deleted) ? "" : "AND (`".TP::F_DELETED."` = {$deleted}) ")
+                    . (is_null($managed) ? "" : "AND (`".TP::F_IS_MANAGED."` = {$managed}) ")
+                    . (is_null($rang)    ? "" : "AND (`".TP::F_RANG_ID."` = {$rang}) ")
+                    . "ORDER BY `".TP::F_ACTIVE."` DESC, `".TP::F_DELETED."` ASC, `".TP::F_TITLE."` ASC";
+        }
+
+        throw new \Exception("Не указан user_id, или не удалось его получить, и не указан id_list.");
+    }
+    
+    
 
     /**
      * Возвращает спискок ТП.
@@ -936,7 +1014,7 @@ class Model {
             int|null    $status  = null,
             int|null    $deleted = null,
             int|null    $managed = null,
-            int|null    $rang    = null
+            int|null    $rang    = null,
             ): array
     {
         $list = $this->get_rows_by_sql(

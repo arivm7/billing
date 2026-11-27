@@ -65,7 +65,7 @@ Lang::load_inc(__FILE__);
     <form method="post" action="">
 
         <?php if (isset($_POST[P24card::F_RAW_TEXT])): ?>
-            <input type="hidden" name="<?= P24card::F_RAW_TEXT ?>" value='<?= $_POST[P24card::F_RAW_TEXT]; ?>'>
+            <input type="hidden" name="<?= P24card::F_RAW_TEXT ?>" value='<?= htmlspecialchars((string) ($_POST[P24card::F_RAW_TEXT] ?? ''), ENT_QUOTES, 'UTF-8'); ?>'>
         <?php endif; ?>
 
         <?php foreach ($data as $index => $rec) : ?>

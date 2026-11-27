@@ -97,12 +97,21 @@ class BankController extends AppBaseController
 
         $ppp = $model->get_ppp((int)$this->route[F_ALIAS]);
 
-        if (!$model->is_my_ppp($ppp[Ppp::F_ID])) {
+        if (!$model->is_ppp_my_employee($ppp[Ppp::F_ID])) {
             MsgQueue::msg(MsgType::ERROR_AUTO, __('The payment acceptance point is not yours | Пункт приема платежей не Ваш | Пункт прийому платежів не Ваш'));
             self::log_no_rights();
             redirect();
         }
 
+        
+        
+        /**
+         * список доступных ППП, для быстрого перехода между ППП
+         */
+        $ppp_list = [];
+        foreach (Bank::API_MANUAL_LIST as $api_type) {
+            $ppp_list[$api_type] = $model->get_ppp_list_by_api($api_type);
+        }
 
 
         /**
@@ -130,6 +139,7 @@ class BankController extends AppBaseController
          */
         if (isset($_POST[Bank::POST_REC]) && is_array($_POST[Bank::POST_REC])) {
             // debug($_POST, '$_POST', die:1);
+
             $post_rec = $_POST[Bank::POST_REC];
 
             foreach ($post_rec as $index => $rec) {
@@ -238,15 +248,16 @@ class BankController extends AppBaseController
                      * Карта Монобанк
                      */
                     case is_supported_api($ppp, Bank::API_TYPE_MONO_CARD):
-                        $accounts   = MonoCard::get_card_info($token)['client'];
+                        $card_info  = MonoCard::get_card_info($token);
+                        if (isset($card_info['error'])) {
+                            MsgQueue::msg(MsgType::ERROR, $card_info['error']);
+                            redirect();
+                        }
+                        $accounts   = $card_info['client'];
                         $statements = MonoCard::get_statements($token, $accounts, $date1_ts, $date2_ts, $api_url)[Bank::F_STATEMENTS];
                         // debug($accounts, '$accounts');
                         // debug($statements, '$statements');
                         $map_fields = Bank::MAP_MONOCARD;
-                        if (isset($cards_info['errorDescription'])) {
-                            MsgQueue::msg(MsgType::ERROR, __('Error receiving card information | Ошибка получения информации о карте | Помилка отримання інформації про карту') . ': ' . $cards_info['client']['errorDescription']);
-                            // redirect(); // Bank::URI_INDEX
-                        }
                         break;
                     
                     /**
@@ -328,84 +339,27 @@ class BankController extends AppBaseController
          */
         $data = [];
         foreach ($statements as $index => $statement) {
-
-            $data[$index][Bank::F_STATEMENT] = $statement;
-
-            /**
-             * Запись для внесения в базу и сравнения с уже внесёнными данными
-             */
-            $comission = (!empty($map_fields[Bank::F_COMISSION_FIELD]) 
-                    ?   ($statement[$map_fields[Bank::F_COMISSION_FIELD]] ?? 0) 
-                    :   ((is_supported_api($ppp, Bank::API_TYPE_P24_ACC))
-                            ?   (str_contains_array($statement[P24acc::F_OSND], App::get_config('bank_comission_texts'))
-                                    ? App::get_config('bank_comission_value')
-                                    : 0
-                                )
-                            :   0
-                        )
-                    );
-            $pay_rec[Pay::F_PAY_FAKT]    = floatval(get_numeric_part($statement[$map_fields[Pay::F_PAY_FAKT]]));
-            $pay_rec[Pay::F_PAY_ACNT]    = floatval(get_numeric_part($statement[$map_fields[Pay::F_PAY_ACNT]]) + $comission);
-            $pay_rec[Pay::F_REST]        = (isset($map_fields[Pay::F_REST]) 
-                                            ?   floatval(get_numeric_part($statement[$map_fields[Pay::F_REST]]) + $comission)
-                                            :   null);
-            $pay_rec[Pay::F_DATE]        = (is_int($statement[$map_fields[Pay::F_DATE]]) 
-                                            ?   $statement[$map_fields[Pay::F_DATE]]
-                                            :   strtotime($statement[$map_fields[Pay::F_DATE]]));
-            $pay_rec[Pay::F_BANK_NO]     = (is_array($map_fields[Pay::F_BANK_NO]) 
-                    ?   implode(
-                            '',
-                            array_filter(
-                                array_map(
-                                    function ($key) use ($statement) {
-                                        return trim((string)($statement[$key] ?? ''));
-                                    },
-                                    $map_fields[Pay::F_BANK_NO]
-                                ),
-                                function ($value) {
-                                    return $value !== '';
-                                }
-                            )
-                        )
-                    :   $statement[$map_fields[Pay::F_BANK_NO]]) ;
-            $pay_rec[Pay::F_TYPE_ID]     = Pay::TYPE_MONEY;
-            $pay_rec[Pay::F_AGENT_ID]    = App::get_user_id();
-            $pay_rec[Pay::F_PPP_ID]      = $ppp[Ppp::F_ID];
-            $pay_rec[Pay::F_DESCRIPTION] = implode(
-                        ' | ',
-                        array_filter(
-                            array_map(
-                                function ($key) use ($statement) {
-                                    return trim((string)($statement[$key] ?? ''));
-                                },
-                                $map_fields[Pay::F_DESCRIPTION]
-                            ),
-                            function ($value) {
-                                return $value !== '';
-                            }
-                        )
-                    );
-            $pay_rec[Pay::F_SAVE_DESCR_SUFFIX] = $save_suffix;
-
-            $data[$index][Bank::F_PAY_REC] = $pay_rec;
-
-            /**
-             * платежи, внесённые в биллинг с указанным кодом транзакции
-             */
-            $data[$index][Bank::F_FOUND_REC] = Bank::search_payments_on_billing2($pay_rec, $templates); 
-
-
+            $pay_rec = Bank::make_pay_rec($statement, $map_fields, $ppp, $save_suffix);
+            $data[$index] = [
+                Bank::F_STATEMENT => $statement,
+                Bank::F_PAY_REC   => $pay_rec,
+                Bank::F_FOUND_REC => Bank::search_payments_on_billing2($pay_rec, $templates),
+            ];
         }
         // MsgQueue::msg(MsgType::INFO, "==== ". __("All data is collected | Все данные собраны | Всі дані зібрані") ." ====");
 
         View::setMeta(' | ' . __('Receiving payments | Получение платежей | Отримання платежів') . ' | ' . $ppp[Ppp::F_TITLE]);
 
+        
+//        debug($ppp_list, '$ppp_list');
+        
         $this->setVariables([
-            'accounts'      => $accounts,   // [], Банковские карты или рассчётные счета
-            'data'          => $data,       // [ Bank::F_STATEMENT[], Bank::F_FOUND_REC[], Bank::F_PAY_REC[] ]
-            'date1_ts'      => $date1_ts,   // int, timestamp, начало периода выборки
-            'date2_ts'      => $date2_ts,   // int, timestamp, конец периода выборки
-            'ppp'           => $ppp,        // array ППП
+            'ppp_list'  => $ppp_list,   // Полный список ППП для быстрого перехода
+            'accounts'  => $accounts,   // [], Банковские карты или рассчётные счета
+            'data'      => $data,       // [ Bank::F_STATEMENT[], Bank::F_FOUND_REC[], Bank::F_PAY_REC[] ]
+            'date1_ts'  => $date1_ts,   // int, timestamp, начало периода выборки
+            'date2_ts'  => $date2_ts,   // int, timestamp, конец периода выборки
+            'ppp'       => $ppp,        // array ППП
         ]);
 
     }

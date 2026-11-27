@@ -260,12 +260,12 @@ class MikrotikDevice1 extends NetworkDevice {
     
     public function get_memory_total(): int {
         $this->ensureResource();
-        return self::parseSize($this->resource[Mik::F_RES_TOTAL_MEMORY] ?? 0);  // total-memory: 256.0MiB
+        return self::parseSize($this->resource[Mik::F_RES_TOTAL_MEM] ?? 0);  // total-memory: 256.0MiB
     }
 
     public function get_memory_free(): int {
         $this->ensureResource();
-        return self::parseSize($this->resource[Mik::F_RES_FREE_MEMORY] ?? 0);  // free-memory: 115.0MiB
+        return self::parseSize($this->resource[Mik::F_RES_FREE_MEM] ?? 0);  // free-memory: 115.0MiB
     }
 
 
@@ -274,8 +274,8 @@ class MikrotikDevice1 extends NetworkDevice {
         // $this->ensureResource();
         return  [
             Mik::F_RES_UPTIME           => $this->get_uptime(),         // *                  uptime: 3h33m37s
-            Mik::F_RES_TOTAL_MEMORY     => $this->get_memory_total(),   // *            total-memory: 256.0MiB
-            Mik::F_RES_FREE_MEMORY      => $this->get_memory_free(),    // *             free-memory: 115.0MiB
+            Mik::F_RES_TOTAL_MEM     => $this->get_memory_total(),   // *            total-memory: 256.0MiB
+            Mik::F_RES_FREE_MEM      => $this->get_memory_free(),    // *             free-memory: 115.0MiB
             Mik::F_RES_CPU_LOAD         => $this->get_cpu_load(),       // *                cpu-load: 26%
             Mik::F_RES_TOTAL_HDD_SPACE  => $this->get_hdd_total(),      // *         total-hdd-space: 16.3MiB
             Mik::F_RES_FREE_HDD_SPACE   => $this->get_hdd_free(),       // *          free-hdd-space: 3352.0KiB
@@ -525,7 +525,7 @@ class MikrotikDevice1 extends NetworkDevice {
     private function normalizeAddressListRow(array $row, ?string $defaultList = null): ?array
     {
         $list = trim((string) ($row[Mik::F_LIST_LIST] ?? $row['list'] ?? $defaultList ?? ''));
-        $address = trim((string) ($row[Mik::F_LIST_ADDRESS] ?? $row['address'] ?? ''));
+        $address = trim((string) ($row[Mik::F_LIST_IP] ?? $row['address'] ?? ''));
         $comment = trim((string) ($row[Mik::F_LIST_COMMENT] ?? $row['comment'] ?? ''));
 
         if ($list === '') {

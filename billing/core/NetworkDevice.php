@@ -34,56 +34,6 @@ require_once DIR_LIBS . '/functions.php';
  */
 abstract class NetworkDevice {
 
-    const LIST_DNS='DNS';
-    const LIST_ABON='ABON';
-    const LIST_HACKERS='HACKERS';
-    const LIST_FLOOD='_FLOOD';
-
-    public static array $messages = [];
-
-
-    public array $TP = [];
-    
-    public function __construct(?int $tp_id = null, ?array $tp = null) {
-        
-        if (is_null($tp_id) && is_null($tp)) {
-            throw new Exception('NetworkDevice::__construct -- ' 
-                    . __('Не указаны параметры техплощадки') . '. ' 
-                    . __('Нужно передать ID техплощадки или запись техплощадки'));
-        }
-        $model = new Model();
-        if (!empty($tp) && is_array($tp)) {
-            if (!empty($tp[TP::F_ID])) {
-                /*
-                 * имеющаяся ТП
-                 */
-                if (!$model->validate_id(TP::TABLE, $tp[TP::F_ID], TP::F_ID)) {
-                    throw new Exception('NetworkDevice::__construct -- ' . __('Не верная запись техплощадки'));
-                }
-            } else {
-                /*
-                 * Новая ТП
-                 */
-                if (empty($tp[TP::F_MIK_IP]) || !validate_ip($tp[TP::F_MIK_IP])) {
-                    throw new Exception('NetworkDevice::__construct -- ' . __('Не верный ip доступа к техплощадке'));
-                }
-                if (empty($tp[TP::F_MIK_PORT]) && empty($tp[TP::F_MIK_PORT_SSL])) {
-                    throw new Exception('NetworkDevice::__construct -- ' . __('Не верный порт доступа к техплощадке'));
-                }
-                if (empty($tp[TP::F_MIK_LOGIN]) || empty($tp[TP::F_MIK_PASSWD])) {
-                    throw new Exception('NetworkDevice::__construct -- ' . __('Не верные данные авторизации'));
-                }
-            }
-            $this->TP = $tp;
-        } else {
-            if (!$model->validate_id(TP::TABLE, $tp_id, TP::F_ID)) {
-                throw new Exception('NetworkDevice::__construct -- ' . __('Неверный id техплощадки'));
-            }
-            $this->TP = $model->get_tp($tp_id);
-        }
-
-    }
-    
     
 //    abstract public function get_description(): array;
 //    abstract public function get_hostname(): string;
@@ -129,12 +79,6 @@ abstract class NetworkDevice {
 //    abstract public function get_nat_netmap(): array;
 //    abstract public function set_nat_netmap(string $proto, string $port_public, string $ip_local, string $port_local, string $descr): array;
 //    abstract public function in_nat_netmap(?string $proto = null, ?string $port_public = null, ?string $ip_local = null, ?string $port_local = null, ?string $descr = null): bool;
-    
-    
-    
-    
-    
-    
     
     
     

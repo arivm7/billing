@@ -42,11 +42,13 @@ class Icons {
     const SRC_GUH_REPORT      = '/img/icon_buh_report.svg';
     const SRC_PLUS            = '/img/icon_plus.svg';
     const SRC_WARN            = '/img/icon_warning.svg';
+    const SRC_INFO            = '/img/icon_info.svg';
+    const SRC_SAVE            = '/img/icon_save.png';
     const SRC_ERROR           = '/img/icon_error.svg';
     const SRC_OK              = '/img/green_circle_button.svg';
     const SRC_OK_ONLY_1       = '/img/ok_only_1.svg';
     const SRC_GRAY            = '/img/gray_circle_button.svg';
-    const SRC_RED             = '/img/red_circle_button.svg';
+    const SRC_RED             = '/img/icon_error.svg';
 
     const SRC_DEF_ON          = '/img/green_circle_button.svg';
     const SRC_DEF_OFF         = '/img/gray_circle_button.svg';
@@ -60,7 +62,8 @@ class Icons {
     const SRC_ABON            = '/img/icon_abon.svg';
 
     const SRC_ABON_0          = '/img/icon_valid_id_0.svg';
-    const SRC_ABON_NA         = '/img/icon_valid_id_xz.svg';
+    const SRC_ABON_NA         = '/img/icon_valid_id_na_gray.svg';
+    const SRC_ABON_NA_RED     = '/img/icon_valid_id_na_red.svg';
     const SRC_SW              = '/img/icon_sw_01.svg';
     const SRC_ABON_OK         = '/img/icon_abon_ok.svg';
     const SRC_ABON_OFF        = '/img/icon_abon_off.svg';
@@ -68,6 +71,7 @@ class Icons {
     const SRC_ABON_PAUSED     = '/img/icon_abon_paused.svg';
     const SRC_ABON_WARN       = '/img/icon_abon_warn.svg';
     const SRC_ABON_WARN2      = '/img/icon_abon_warn2.svg';
+    const SRC_ABON_ERROR      = '/img/icon_abon_error.svg';
 
     const SRC_LEASES_ACT      = '/img/icon_dhcp_ok.svg';
     const SRC_LEASES_OFF      = '/img/icon_dhcp_gray.svg';
@@ -81,13 +85,18 @@ class Icons {
     const SRC_NAT_OFF         = '/img/icon_btn_nat_gray.svg';
     const SRC_SW_ACT          = '/img/icon_valid_id_sw.svg';
     const SRC_SW_OFF          = '/img/icon_valid_id_sw_off.svg';
-    const SRC_FLOOD_ACT       = '/img/mik_icon_flood.png';
-    const SRC_FLOOD_OFF       = '/img/mik_icon_flood_gray.png';
     const SRC_ARP_ACT         = '/img/icon_btn_arp_green.svg';
     const SRC_ARP_OFF         = '/img/icon_btn_arp_gray.svg';
     const SRC_GW_ACT          = '/img/icon_btn_gw_green.svg';
     const SRC_GW_OFF          = '/img/icon_btn_gw_gray.svg';
 
+    const SRC_MIK_CMD_CLEAR   = '/img/mik_icon_clear_cmd.png';
+    const SRC_MIK_CMD_DELETE  = '/img/mik_icon_delete.png';
+    const SRC_MIK_CMD_DISABLE = '/img/mik_icon_disable.png';
+    const SRC_MIK_CMD_ENABLE  = '/img/mik_icon_enable.png';
+    const SRC_MIK_CMD_FLOOD   = '/img/mik_icon_flood.png';
+    const SRC_MIK_CMD_FLOOD_GRAY = '/img/mik_icon_flood_gray.png';
+    
     const SRC_ICON_HTTP       = '/img/icon_http_64.png';
     const SRC_ICON_SMS        = '/img/icon_sms.svg';
     const SRC_ICON_MAIL       = '/img/icon_mail.svg';
@@ -109,7 +118,11 @@ class Icons {
     const SRC_ICON_ACT              = '/img/icon_akt.svg';
     const SRC_ICON_PRINT            = '/img/icon_print.png';
     const SRC_ICON_PDF              = '/img/icon_pdf.svg';
-
+    
+    const SRC_ICON_IP_1_GRAY       = '/img/icon_ip_1_gray.svg';
+    const SRC_ICON_IP_1_GREEN      = '/img/icon_ip_1_green.svg';
+    const SRC_ICON_IP_1_RED        = '/img/icon_ip_1_red.svg';
+    
     const SRC_ICON_FILER      = '/img/icon_filter.svg';
     const SRC_ICON_MAPS       = '/img/google-maps_064.png';
     const SRC_ICON_CLIPBOARD  = '/img/icon_copy_clipboard.svg';
@@ -140,20 +153,33 @@ class Icons {
     const SRC_ICON_MIK_ABON_NET_OFF     = '/img/icon_mik_abon_net_off.svg';
     const SRC_ICON_MIK_ABON_NET_ON      = '/img/icon_mik_abon_net_on.svg';
 
-    const SRC_ICON_PPP                  = '/img/icon_pap.svg';
-    const SRC_ICON_PPP_CARD             = '/img/icon_ppp_card.svg';
+    const SRC_ICON_PPP        = '/img/icon_pap.svg';
+    const SRC_ICON_PPP_CARD   = '/img/icon_ppp_card.svg';
+    
+    const SRC_ICON_LIST       = '/img/icon_list.svg';
+    
+    const SRC_ICON_IP_RED     = '/img/icon_ip_error.svg';
+    const SRC_ICON_IP_GRAY    = '/img/icon_ip_gray.svg';
+    const SRC_ICON_IP_GREEN   = '/img/icon_ip_green.svg';
+    
+    const SRC_ICON_PA_RED     = '/img/icon_pa_error.svg';
+    const SRC_ICON_PA_GRAY    = '/img/icon_pa_gray.svg';
+    const SRC_ICON_PA_GREEN   = '/img/icon_pa_green.svg';
 
-    const SRC_ICON_ZABBIX               = '/img/icon_zabbix.svg';
 
 
-    const BOOTSTRAP_PHONE = '/public/bootstrap/icons/icons/telephone.svg';
-    const BOOTSTRAP_EMAIL = '/public/bootstrap/icons/icons/envelope-at.svg';
-    const BOOTSTRAP_ADDRESS = '/public/bootstrap/icons/icons/mailbox.svg';
-    const BOOTSTRAP_TELEGRAM = '/public/bootstrap/icons/icons/telegram.svg';
-    const BOOTSTRAP_VIBER = '/public/bootstrap/icons/icons/whatsapp.svg';
-    const BOOTSTRAP_SIGNAL = '/public/bootstrap/icons/icons/signal.svg';
-    const BOOTSTRAP_WHATSAPP = '/public/bootstrap/icons/icons/whatsapp.svg';
-    const BOOTSTRAP_JABBER = '/public/bootstrap/icons/icons/chat-left.svg';
+    const SRC_ICON_ZABBIX     = '/img/icon_zabbix.svg';
+
+
+
+    const BOOTSTRAP_PHONE     = '/public/bootstrap/icons/icons/telephone.svg';
+    const BOOTSTRAP_EMAIL     = '/public/bootstrap/icons/icons/envelope-at.svg';
+    const BOOTSTRAP_ADDRESS   = '/public/bootstrap/icons/icons/mailbox.svg';
+    const BOOTSTRAP_TELEGRAM  = '/public/bootstrap/icons/icons/telegram.svg';
+    const BOOTSTRAP_VIBER     = '/public/bootstrap/icons/icons/whatsapp.svg';
+    const BOOTSTRAP_SIGNAL    = '/public/bootstrap/icons/icons/signal.svg';
+    const BOOTSTRAP_WHATSAPP  = '/public/bootstrap/icons/icons/whatsapp.svg';
+    const BOOTSTRAP_JABBER    = '/public/bootstrap/icons/icons/chat-left.svg';
 
 
 

@@ -28,6 +28,7 @@ use billing\core\base\View;
 use billing\core\MsgQueue;
 use billing\core\MsgType;
 use billing\core\MikrotikDevice;
+use config\Icons;
 use config\AutoCorrect;
 use config\tables\Module;
 use config\tables\PA;
@@ -422,10 +423,12 @@ class PaController extends AppBaseController {
 
         /**
          * Установка (включение/выключение) услуги на Mikrotik.
-         * Выполняется ТОЛЬКО для активных управляемых ТП — для неуправляемых
-         * это шаг просто пропускается, и мы сразу переходим к изменению в БД.
-         */
-        if ($tp[TP::F_ACTIVE] && $tp[TP::F_IS_MANAGED]) {
+         * Выполняется ТОЛЬКО для активных управляемых ТП И только для IP-услуг
+         * (PA::F_NET_IP_SERVICE = 1). Для не-IP услуг (коммутатор, служебные
+         * устройства и т.п.) устройство не трогаем — IP-адрес в address-list
+         * к этой услуге отношения не имеет.
+         */        
+        if ($tp[TP::F_ACTIVE] && $tp[TP::F_IS_MANAGED] && $pa[PA::F_NET_IP_SERVICE]) {
             if (($mik = Api::tp_connector(tp: $tp)) === false) {
                 // Примечание: переменная $mik далее не используется — только
                 // для проверки успешности подключения. $dev создаётся отдельно ниже.
@@ -569,26 +572,23 @@ class PaController extends AppBaseController {
         /**
          * Проверка наличия авторизации
          */
-        if (!App::isAuth()) {   
-            MsgQueue::msg(MsgType::ERROR, __('Please log in | Авторизуйтесь, пожалуйста | Авторизуйтесь, будь ласка'));
-            self::log_unauthorize();
-            redirect('/');
-        }
-
+        App::ensureAutch();
+        
         /**
          * Проверка прав на редактирование
          */
-        if (!can_edit(Module::MOD_PA)) {   
-            MsgQueue::msg(MsgType::ERROR, __('No rights | Нет прав | Немає прав'));
-            self::log_no_rights();
-            redirect();
-        }
-        
+        App::ensureRight(can_edit(Module::MOD_PA));
+
         $ena   = (($_GET[PA::F_ENABLED] ?? 0) ? 1 : 0);
         $force = (($_GET[PA::F_FORCE] ?? 0) ? 1 : 0);
         $pa_id = intval($_GET[PA::F_PA_ID] ?? 0);
         $model = new AbonModel();
         $pa = $model->get_pa($pa_id);
+//        debug([
+//            '$pa'=>$pa,
+//            '$ena'=>$ena,
+//            '$force'=>$force,
+//            ]);
         $pa_new_id = PaController::enable(pa: $pa, ena: $ena, force: $force);
         if ($ena) {
             /**
@@ -701,7 +701,7 @@ class PaController extends AppBaseController {
 
         $price = $model->get_price($pa[PA::F_PRICE_ID]);
         $tp = $model->get_tp($pa[PA::F_TP_ID]);
-        $tp_default_price = $model->get_price($tp[TP::F_DEFAULT_PRICE_ID]);
+        $tp_default_price = ($model->validate_id_price($tp[TP::F_DEFAULT_PRICE_ID]) ? $model->get_price($tp[TP::F_DEFAULT_PRICE_ID]) : $price);
 
         $arp_resolve = null;
         $abon_ip_on = null;
@@ -854,4 +854,276 @@ class PaController extends AppBaseController {
 
 
 
+    /**
+     * Устанавливает (изменяет) указанные поля прайсового фрагмента
+     *
+     * Параметры передаются в массиве PA::TABLE[имя_поля=новое_значение]
+     * Обязательный параметр: PA::F_ID
+     * Допустимые поля: PA::SET_FIELDS
+     *
+     * @throws \Exception
+     */
+    public function updateAction(): void
+    {
+        // 1. Проверка авторизации и прав
+        App::ensureAutch();
+        App::ensureRight(
+            can_edit(Module::MOD_PA),
+            __('You do not have permission to edit price fragments | У вас нет прав для редактирования прайсовых фрагментов | У вас немає прав для редагування прайсових фрагментів')
+        );
+
+        $model = new AbonModel();
+
+        // 2. Получение данных (POST > GET)
+        $data = get_request_param(PA::POST_REC, [], GET_REQUEST_POST_GET);
+
+        if (empty($data)) {
+            MsgQueue::msg(MsgType::ERROR, __('No data received | Данные не получены | Дані не отримано'));
+            redirect(PA::URI_EDIT);
+        }
+
+        // 3. Проверка наличия PA::F_ID
+        if (empty($data[PA::F_ID])) {
+            MsgQueue::msg(MsgType::ERROR, __('Price fragment ID not specified | ID прайсового фрагмента не указан | ID прайсового фрагмента не вказано'));
+            $this->log(
+                // !!! АТАКА
+                msg: 'WARNING: updateAction called without PA::F_ID. Data: ' . print_r($data, true),
+                log_filename: App::get_config('log_pa'),
+                log_ip: true
+            );
+            redirect();
+        }
+
+        $paId = (int)$data[PA::F_ID];
+
+        // 4. Проверка существования ПФ в базе
+        if (!$model->validate_id_pa($paId)) {
+            MsgQueue::msg(MsgType::ERROR, __('The ID of the connected service is incorrect | ID подключённой уcлуги не верен | Неправильний ідентифікатор підключеної послуги') . " [ID: {$paId}]");
+            redirect();
+        }
+
+        // 5. Получение исходной записи
+        $pa = $model->get_pa($paId);
+
+        // 6. Логирование исходной записи
+        self::log(
+            msg: 'SET_ACTION START | PA_ID: ' . $paId . "\n" . print_r($pa, true),
+            log_filename: App::get_config('log_pa'),
+            log_ip: true
+        );
+
+        // 7. Фильтрация полей (только из PA::SET_FIELDS)
+        $updates = [];
+        $unknownFields = [];
+
+        foreach ($data as $field => $value) {
+            // Пропускаем ID (он уже есть)
+            if ($field === PA::F_ID) {
+                continue;
+            }
+
+            // Проверяем, допустимо ли поле
+            if (!in_array($field, PA::SET_FIELDS, true)) {
+                $unknownFields[$field] = $value;
+                continue;
+            }
+
+            // Проверяем, изменилось ли значение
+            if ($pa[$field] == $value) {
+                continue; // Значение не изменилось
+            }
+
+            $updates[$field] = $value;
+        }
+        
+        // 8. Логирование неизвестных полей (попытка атаки)
+        if (!empty($unknownFields)) {
+            self::log(
+                // !!! АТАКА
+                msg: 'WARNING: Unknown fields in updateAction | PA_ID: ' . $paId . ' | Fields: ' . "\n" . print_r($unknownFields, true),
+                log_filename: App::get_config('log_pa'),
+                log_ip: true
+            );
+            MsgQueue::msg(MsgType::WARNING, __('Unknown fields ignored | Неизвестные поля проигнорированы | Невідомі поля проігноровано') . ': ' . implode(', ',  array_keys($unknownFields)));
+        }
+
+        // 9. Если нет изменений — просто сообщаем
+        if (empty($updates)) {
+            MsgQueue::msg(MsgType::INFO_AUTO, __('No changes to save | Нет изменений для сохранения | Немає змін для збереження'));
+            redirect();
+        }
+
+        // 10. Валидация новых значений
+        $errors = $this->validateFields($updates);
+        if (!empty($errors)) {
+            foreach ($errors as $error) {
+                MsgQueue::msg(MsgType::ERROR, $error);
+            }
+            redirect();
+        }
+
+        // 11. Добавляем ID в массив обновлений
+        $updates[PA::F_ID] = $paId;
+
+        // 12. Сохраняем изменения
+        if ($model->update_row_by_id(PA::TABLE, $updates, PA::F_ID)) {
+            MsgQueue::msg(MsgType::SUCCESS_AUTO, __('Data saved successfully | Данные сохранены успешно | Дані збережено успішно'));
+
+            // 13. Логирование изменений
+            self::log(
+                msg: 'SET_ACTION SUCCESS | PA_ID: ' . $paId . "\nCHANGES:\n" . print_r($updates, true),
+                log_filename: App::get_config('log_pa'),
+                log_ip: true
+            );
+
+            // 14. Пересчёт остатков (если нужно)
+            if ($this->needRecalc($updates)) {
+                $model->recalc_abon($pa[PA::F_ABON_ID]);
+                MsgQueue::msg(MsgType::INFO_AUTO, __('Balances recalculated | Остатки пересчитаны | Залишки перераховано'));
+            }
+
+        } else {
+            MsgQueue::msg(MsgType::ERROR, __('Error saving data | Ошибка сохранения данных | Помилка збереження даних'));
+            MsgQueue::msg(MsgType::ERROR, $model->errorInfo());
+
+            self::log(
+                msg: 'SET_ACTION ERROR | PA_ID: ' . $paId . "\nERROR: " . print_r($model->errorInfo(), true) . "\nDATA: " . print_r($updates, true),
+                log_filename: App::get_config('log_pa'),
+                log_ip: true
+            );
+        }
+
+        // 15. Редирект на страницу редактирования ПФ
+        redirect();
+    }
+
+
+
+    /**
+     * Валидирует поля прайсового фрагмента
+     *
+     * @param array $data Массив полей для проверки
+     * @return array Массив ошибок
+     */
+    private function validateFields(array $data): array
+    {
+        $errors = [];
+        $model = new AbonModel();
+
+        foreach ($data as $field => $value) {
+            if ($field === PA::F_ID) {
+                if (!$model->validate_id_pa($value)) {
+                    $errors[] = __('The ID of the record to be changed is invalid | ID изменяемой записи не верен | Ідентифікатор запису, який потрібно змінити, недійсний') 
+                            . ": [{$field}]={$value}";
+                }
+                continue;
+            }
+
+            // Числовые поля
+            if (in_array($field, PA::NUM_TYPES, true)) {
+
+                if (!ctype_digit((string)$value) && !is_int($value)) {
+                    $errors[] = __('Field must be integer | Поле должно быть целым числом | Поле має бути цілим числом') . ": [{$field}] = {$value}";
+                }
+
+                // проверка ID полей
+                if ($field === PA::F_ABON_ID && !$model->validate_id_abon($value)) {
+                    $errors[] = __('Invalid F_ABON_ID | Неверный F_ABON_ID | Недійсний F_ABON_ID') . ": [{$field}] = {$value}";
+                }
+                if ($field === PA::F_PRICE_ID && !$model->validate_id_price($value)) {
+                    $errors[] = __('Invalid F_PRICE_ID | Неверный F_PRICE_ID | Недійсний F_PRICE_ID') . ": [{$field}] = {$value}";
+                }
+                if ($field === PA::F_TP_ID && !$model->validate_id_tp($value)) {
+                    $errors[] = __('Invalid F_TP_ID | Неверный F_TP_ID | Недійсний F_TP_ID') . ": [{$field}] = {$value}";
+                }
+                continue;
+            }
+
+            // Флаги (0 или 1)
+            if (in_array($field, PA::FLAGS, true)) {
+                if (!in_array($value, ['0', '1', 0, 1], true)) {
+                    $errors[] = __('Field must be 0 or 1 | Поле должно быть 0 или 1 | Поле має бути 0 або 1') . ": [{$field}] = {$value}";
+                }
+                continue;
+            }
+
+            // Строковые поля — дополнительная проверка для IP/MAC (опционально)
+            if (in_array($field, PA::STR_TYPES, true)) {
+                // Здесь можно добавить специфичную валидацию для конкретных полей
+                if (!empty($value)) {
+                    // Пример: проверка IP-адресов
+                    $ipFields = [PA::F_NET_IP, PA::F_NET_ON_ABON_IP, PA::F_NET_GATEWAY, PA::F_NET_NAT11, PA::F_NET_ON_ABON_GATE];
+                    if (in_array($field, $ipFields, true) && !validate_ip($value)) {
+                        $errors[] = __('Invalid IP address | Неверный IP-адрес | Недійсна IP-адреса') . ": [{$field}] = {$value}";
+                    }
+
+                    // Проверка MAC
+                    if ($field === PA::F_NET_MAC && !validate_mac($value)) {
+                        $errors[] = __('Invalid MAC address | Неверный MAC-адрес | Недійсна MAC-адреса') . ": [{$field}] = {$value}";
+                    }
+                }
+                continue;
+            }
+        }
+
+        return $errors;
+    }    
+
+
+    /**
+     * Определяет, нужен ли пересчёт остатков
+     *
+     * @param array $data Массив изменённых полей
+     * @return bool
+     */
+    private function needRecalc(array $data): bool
+    {
+        foreach (PA::NEED_RECALC_FIELDS as $field) {
+            if (array_key_exists($field, $data)) {
+                return true;
+            }
+        }
+        return false;
+    }    
+    
+
+
+    /**
+     * Генерирует HTML-форму для вызова /pa/update с параметрами
+     *
+     * @param array $data Ассоциативный массив полей=значений для передачи в POST
+     *                    Например: [PA::F_ID => 123, PA::F_NET_NAME => 'Новое имя']
+     * @param string $text Текст на кнопке
+     * @param string $title Атрибут title кнопки (всплывающая подсказка)
+     * @param string $icon URL иконки (опционально)
+     * @param string $class CSS-классы кнопки (опционально)
+     * @return string HTML-код формы
+     */
+    public static function render_update_form(array $data, string $text, string $title, string $icon = '', string $class = 'btn btn-outline-info btn-sm m-0 px-2 py-0'): string // btn btn-sm btn-link
+    {
+        if (empty($data) || empty($data[PA::F_ID])) {
+            return '<span class="text-danger">' . __('Error: PA::F_ID is required | Ошибка: требуется PA::F_ID | Помилка: потрібен PA::F_ID') . '</span>';
+        }
+
+        $html = '<form method="post" action="' . PA::URI_UPDATE . '" style="display:inline;">' . "\n";
+
+        // Добавляем все поля как скрытые
+        foreach ($data as $field => $value) {
+            $html .= '    <input type="hidden" name="' . PA::POST_REC . '[' . h($field) . ']" value="' . h($value) . '">' . "\n";
+        }
+
+        $html .= '    <button type="submit" class="' . h($class) . '" title="' . h($title) . '">';
+
+        if (!empty($icon)) {
+            $html .= '<img src="' . h($icon) . '" width="'.Icons::ICON_WIDTH_DEF.'" height="'.Icons::ICON_HEIGHT_DEF.'" alt="[i]"> ';
+        }
+
+        $html .= h($text);
+        $html .= '</button>' . "\n";
+        $html .= '</form>';
+
+        return $html;
+    }    
+    
+    
 }
