@@ -718,24 +718,26 @@ class PaController extends AppBaseController {
              * Запись из таблицы ARP микротика со статусом IP-адреса
              */
             try {
+//                MsgQueue::msg(MsgType::INFO, 'TP: ' . print_r($tp, true));
                 $dev = new MikrotikDevice(tp: $tp);
-//                $t = microtime(true);
+                $t = microtime(true);
                 $abon_ip_on = $dev->in_address_list_abon(ip: $pa[PA::F_NET_IP], ena: true);
-//                MsgQueue::msg(MsgType::INFO, 'TIMER: in_list_abon: ' . round(microtime(true) - $t, 3) . ' sec');
-//                $t = microtime(true);
+                MsgQueue::msg(MsgType::INFO, 'TIMER: in_list_abon: ' . round(microtime(true) - $t, 3) . ' sec');
+                $t = microtime(true);
                 $arp_resolve = $dev->resolve_arp_items(search: [ Mik::F_ARP_IP => $pa[PA::F_NET_IP], ]);
-//                MsgQueue::msg(MsgType::INFO, 'TIMER: resolve_arp_items: ' . round(microtime(true) - $t, 3) . ' sec');
+                MsgQueue::msg(MsgType::INFO, 'TIMER: resolve_arp_items: ' . round(microtime(true) - $t, 3) . ' sec');
                 
             } catch (\Throwable $exc) {
                 MsgQueue::msg(MsgType::ERROR, 'PaController::editAction: ' . __('Error receiving data | Ошибка получения данных | Помилка отримання даних'));
-                MsgQueue::msg(MsgType::ERROR, '<pre>' . $exc->getTraceAsString()) . '</pre>';
+                MsgQueue::msg(MsgType::ERROR, $exc->getMessage());          // сам текст ошибки
+                MsgQueue::msg(MsgType::ERROR, '<pre>' . $exc->getTraceAsString() . '</pre>');
+                
                 if (MikrotikDevice::$messages) {
-                    MsgQueue::msg(MsgType::ERROR, MikrotikDevice::$messages);
+                    MsgQueue::msg(MsgType::ERROR, MikrotikDevice::get_messages());
                 }
                 $arp_resolve = null;
                 $abon_ip_on = null;
             }
-
             
 //            $mik = Api::tp_connector(tp: $tp);
 //            if ($mik !== false) {

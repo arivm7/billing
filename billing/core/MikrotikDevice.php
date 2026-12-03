@@ -43,7 +43,7 @@ class MikrotikDevice extends NetworkDevice {
 
     const DEBUG_TIMERS = 1;
     
-    const CONNECT_TIMEOUT  = 1; // Ожидание ответа при подключении
+    const CONNECT_TIMEOUT  = 3; // Ожидание ответа при подключении
     const CONNECT_ATTEMPTS = 1; // количество попыток подключения
     const CONNECT_DELAY = 0;    // Задержка после попытки подключения
     const SOCKET_TIMEOUT = 3;   // сек — ожидание ответа после подключения
@@ -117,8 +117,8 @@ class MikrotikDevice extends NetworkDevice {
         
         if (is_null($tp_id) && is_null($tp)) {
             throw new Exception('NetworkDevice::__construct -- ' 
-                    . __('Не указаны параметры техплощадки') . '. ' 
-                    . __('Нужно передать ID техплощадки или запись техплощадки'));
+                    . __('Technical site parameters not specified | Не указаны параметры техплощадки | Не вказано параметрів техмайданчика') . '. ' 
+                    . __('You need to provide the ID of the technical site or the record of the technical site | Нужно передать ID техплощадки или запись техплощадки | Потрібно передати ID техмайданчика або запис техмайданчика'));
         }
         $model = new Model();
         if (!empty($tp) && is_array($tp)) {
@@ -127,7 +127,7 @@ class MikrotikDevice extends NetworkDevice {
                  * имеющаяся ТП
                  */
                 if (!$model->validate_id_tp($tp[TP::F_ID])) {
-                    throw new Exception('NetworkDevice::__construct -- ' . __('Не верная запись техплощадки'));
+                    throw new Exception('NetworkDevice::__construct -- ' . __('Invalid technical site entry | Не верная запись техплощадки | Неправильний запис техмайданчика'));
                 }
             } else {
                 /*
@@ -172,7 +172,7 @@ class MikrotikDevice extends NetworkDevice {
             $ip = $this->TP[TP::F_MIK_IP] ?? '?';
             $messages = self::get_messages(); // очищает массив
             throw new \Exception(
-                'Ошибка подключения к Mikrotik [' . $ip . ']' . CR 
+                'Ошибка подключения к Mikrotik [' . $ip . ']' . PHP_EOL 
                 . '<pre>' . print_r($messages, true) . '</pre>'
             );
         }

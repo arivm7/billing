@@ -43,6 +43,16 @@ use FontLib\Font;
 
 Lang::load_inc(__FILE__);
 
+$INV_X = '50mm';
+$INV_Y = '110mm';
+$INV_W = '44mm';
+$INV_H = '44mm';
+
+$ACT_X = '45mm';
+$ACT_Y = '240mm';
+$ACT_W = '44mm';
+$ACT_H = '44mm';
+
 ?>
 <style type="text/css">
 
@@ -112,11 +122,11 @@ Lang::load_inc(__FILE__);
 <h1 align="center"><font size="3">РАХУНОК-ФАКТУРА № <?= $invoice[Invoice::F_INV_NO]; ?><br />від <?= $invoice[Invoice::F_INV_DATE_STR]; ?>&nbsp;р.</font></h1>
 <?php if ($show_sht): ?>
     <?php if ($show_inv): ?>
-        <div style='position: absolute; left: 50mm; top: 105mm; width:44mm; height: 44.185mm; z-index: 3; overflow: visible;'>
+        <div style='position: absolute; left:<?= $INV_X ?>; top:<?= $INV_Y ?>; width:<?= $INV_W ?>; height:<?= $INV_H ?>; z-index: 3; overflow: visible;'>
             <img src='<?= Icons::SRC_FAXIMILE ?>' width='100%' height='100%' /></div>
     <?php endif; ?>
     <?php if ($show_act): ?>
-        <div style='position: absolute; left: 45mm; top: 220mm; width:44mm; height: 44mm; z-index: 3; overflow: visible;'>
+        <div style='position: absolute; left:<?= $ACT_X ?>; top:<?= $ACT_Y ?>; width:<?= $ACT_W ?>; height:<?= $ACT_H ?>; z-index: 3; overflow: visible;'>
             <img src='<?= Icons::SRC_FAXIMILE ?>' width='100%' height='100%' /></div>
     <?php endif; ?>
 <?php endif; ?>
